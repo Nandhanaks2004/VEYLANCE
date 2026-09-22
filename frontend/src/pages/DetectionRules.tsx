@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Crosshair, Shield, AlertTriangle, Target, ExternalLink } from 'lucide-react';
 import axios from 'axios';
+import { PageHeader } from '../components/common/PageHeader';
 
 interface DetectionRule {
   rule_id: string;
@@ -155,20 +156,11 @@ export default function DetectionRules() {
 
   return (
     <div className="space-y-8 pb-12 max-w-[1400px] animate-in fade-in duration-500">
-      {/* Header */}
-      <header className="mb-10">
-        <div className="flex items-center gap-4 mb-3">
-          <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center">
-            <Crosshair size={18} className="text-primary" />
-          </div>
-          <div>
-            <h1 className="text-[28px] font-light tracking-tight text-white">Detection Rules</h1>
-            <p className="text-[13px] text-muted font-light">
-              Active detection logic powering the SOC alert engine
-            </p>
-          </div>
-        </div>
-      </header>
+      <PageHeader 
+        overline="DETECTION & TRIAGE // DETECTION LOGIC"
+        title="Detection Rules"
+        description="Active detection logic powering the SOC alert engine."
+      />
 
       {/* Summary Bar */}
       <motion.div

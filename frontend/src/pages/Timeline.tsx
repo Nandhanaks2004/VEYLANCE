@@ -3,6 +3,8 @@ import axios from 'axios';
 import { useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Clock, Loader2, AlertCircle, Search, Filter, ChevronDown, X } from 'lucide-react';
+import { PageHeader } from '../components/common/PageHeader';
+import { GlassPanel } from '../components/common/GlassPanel';
 
 const EVENT_TYPES = [
   'LOGIN_SUCCESS',
@@ -133,19 +135,14 @@ export default function Timeline() {
 
   return (
     <div className="space-y-6 pb-12 font-sans w-full animate-in fade-in duration-500">
-      {/* Header */}
-      <header className="mb-2">
-        <div className="flex items-center gap-3 mb-2">
-          <Clock size={28} className="text-primary" />
-          <h1 className="text-[28px] font-light tracking-tight text-white">Forensic Timeline</h1>
-        </div>
-        <p className="text-[13px] text-muted font-light">
-          Chronological event reconstruction for incident investigation
-        </p>
-      </header>
+      <PageHeader 
+        overline="INVESTIGATION & FORENSICS // TIMELINE"
+        title="Forensic Timeline"
+        description="Chronological event reconstruction for incident investigation."
+      />
 
       {/* Filter Controls */}
-      <div className="glass-panel p-4 flex flex-wrap items-center gap-4">
+      <GlassPanel className="p-4 flex flex-wrap items-center gap-4">
         {/* Type Filter Dropdown */}
         <div className="relative">
           <button
@@ -230,10 +227,10 @@ export default function Timeline() {
             </span>
           )}
         </div>
-      </div>
+      </GlassPanel>
 
       {/* Timeline Content */}
-      <div className="glass-panel p-6 min-h-[500px]">
+      <GlassPanel className="p-6 min-h-[500px]">
         {loading ? (
           <div className="flex flex-col items-center justify-center py-24 gap-3">
             <Loader2 className="animate-spin text-primary/30" size={28} />
@@ -372,7 +369,7 @@ export default function Timeline() {
             ))}
           </div>
         )}
-      </div>
+      </GlassPanel>
     </div>
   );
 }

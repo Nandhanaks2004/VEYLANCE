@@ -3,6 +3,7 @@ import axios from 'axios';
 import { Search, Clock, ChevronDown, Filter, FileJson, AlertCircle } from 'lucide-react';
 import { GlassPanel } from '../components/common/GlassPanel';
 import { Badge } from '../components/common/Badge';
+import { PageHeader } from '../components/common/PageHeader';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export default function DeepInvestigations() {
@@ -43,10 +44,11 @@ export default function DeepInvestigations() {
 
   return (
     <div className="space-y-6 pb-12 animate-in fade-in duration-500 flex flex-col h-full">
-      <header className="mb-4 shrink-0">
-        <h1 className="text-[28px] font-light tracking-tight text-white mb-2">Deep Investigations</h1>
-        <p className="text-[14px] text-muted font-light">Threat hunting and structured log search</p>
-      </header>
+      <PageHeader 
+        overline="INVESTIGATION & FORENSICS // SEARCH"
+        title="Deep Investigations"
+        description="Threat hunting and structured log search."
+      />
 
       {/* SEARCH BAR */}
       <GlassPanel className="p-4 shrink-0">

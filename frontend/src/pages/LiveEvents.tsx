@@ -95,12 +95,21 @@ export default function LiveEvents() {
     { id: 'FILE', label: 'FILE SYSTEM', icon: HardDrive, count: filteredEvents.filter(e => e.event_type?.includes('file')).length },
   ];
 
+  const displayEvents = useMemo(() => {
+    if (activeCategory === 'ALL') return filteredEvents;
+    if (activeCategory === 'AUTH') return filteredEvents.filter(e => e.event_type?.includes('auth') || e.event_type?.includes('login'));
+    if (activeCategory === 'PROCESS') return filteredEvents.filter(e => e.event_type?.includes('process') || e.command_line);
+    if (activeCategory === 'NETWORK') return filteredEvents.filter(e => e.source_ip || e.destination_ip);
+    if (activeCategory === 'FILE') return filteredEvents.filter(e => e.event_type?.includes('file'));
+    return filteredEvents;
+  }, [filteredEvents, activeCategory]);
+
   // Histogram Data
   const histogramData = useMemo(() => {
-    if (filteredEvents.length === 0) return [];
+    if (displayEvents.length === 0) return [];
     
     // Group events into 40 bins based on time
-    const sorted = [...filteredEvents].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+    const sorted = [...displayEvents].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
     const minTime = new Date(sorted[0].timestamp).getTime();
     const maxTime = new Date(sorted[sorted.length - 1].timestamp).getTime();
     
@@ -122,7 +131,7 @@ export default function LiveEvents() {
     });
     
     return bins;
-  }, [filteredEvents]);
+  }, [displayEvents]);
 
   const handleRowClick = (event: any) => {
     setSelectedEvent(event);
@@ -219,7 +228,7 @@ export default function LiveEvents() {
             <div className="flex-1 flex items-center justify-center">
               <Loader2 className="animate-spin text-primary" size={24} />
             </div>
-          ) : filteredEvents.length === 0 ? (
+          ) : displayEvents.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center text-muted">
               <AlertCircle size={32} className="mb-3 opacity-20" />
               <p className="text-[13px]">No events match the current filters or time range.</p>
@@ -238,7 +247,7 @@ export default function LiveEvents() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredEvents.map((ev, i) => (
+                  {displayEvents.map((ev, i) => (
                     <tr 
                       key={ev.id || i} 
                       onClick={() => handleRowClick(ev)}

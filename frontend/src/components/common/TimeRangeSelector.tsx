@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { useTimeRange, TimePreset } from '../../contexts/TimeRangeContext';
+import { useTimeRange } from '../../contexts/TimeRangeContext';
+import type { TimePreset } from '../../contexts/TimeRangeContext';
 import { ChevronDown, Calendar, Clock } from 'lucide-react';
 
 export const TimeRangeSelector: React.FC = () => {

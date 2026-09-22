@@ -5,6 +5,7 @@ import axios from 'axios';
 import { GlassPanel } from '../components/common/GlassPanel';
 import { Badge } from '../components/common/Badge';
 import { MetricCard } from '../components/common/MetricCard';
+import { PageHeader } from '../components/common/PageHeader';
 
 export default function DataSources() {
   const [dragActive, setDragActive] = useState(false);
@@ -111,10 +112,11 @@ export default function DataSources() {
 
   return (
     <div className="space-y-8 pb-12 max-w-[1200px] animate-in fade-in duration-500">
-      <header className="mb-10">
-        <h1 className="text-[28px] font-light tracking-tight text-white mb-2">Data Sources</h1>
-        <p className="text-[14px] text-muted font-light">Ingest and process security telemetry via file upload or API</p>
-      </header>
+      <PageHeader 
+        overline="INGESTION & TELEMETRY // DATA SOURCES"
+        title="Telemetry Ingestion"
+        description="Ingest and process security telemetry via file upload or API."
+      />
 
       <div className="grid grid-cols-3 gap-6">
         
