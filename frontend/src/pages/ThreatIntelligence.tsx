@@ -1,42 +1,39 @@
 import { useState, useEffect, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
 import axios from "axios";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   Shield,
   Search,
-  Filter,
   AlertTriangle,
   CheckCircle,
   XCircle,
-  Info,
-  ExternalLink,
-  RefreshCw,
   Loader2,
   Globe,
   Hash,
   Link,
   Server,
   FileText,
+  Activity,
+  AlertOctagon,
+  Network
 } from "lucide-react";
+import { PageHeader } from "../components/common/PageHeader";
+import { GlassPanel } from "../components/common/GlassPanel";
+import { Badge } from "../components/common/Badge";
 
 interface IOC {
-  id: number;
-  type: string;
-  value: string;
-  confidence: number;
+  id: string;
+  ioc_type: string;
+  ioc_value: string;
   first_seen: string;
   last_seen: string;
-  related_events: number;
-  reputation: string;
+  related_events: string[];
+  related_alerts: string[];
+  
+  // Synthesized KB properties
+  reputation: "malicious" | "suspicious" | "benign" | "unknown";
+  severityScore: number;
   tags: string[];
-  source: string;
-}
-
-interface TIStats {
-  total: number;
-  byType: Record<string, number>;
-  byReputation: Record<string, number>;
 }
 
 const IOC_TYPE_ICONS: Record<string, React.ReactNode> = {
@@ -47,38 +44,75 @@ const IOC_TYPE_ICONS: Record<string, React.ReactNode> = {
   file: <FileText className="w-4 h-4" />,
 };
 
-const REPUTATION_COLORS: Record<string, string> = {
-  malicious: "text-red-400 bg-red-500/10 border-red-500/20",
-  suspicious: "text-amber-400 bg-amber-500/10 border-amber-500/20",
-  benign: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
-  unknown: "text-slate-400 bg-slate-500/10 border-slate-500/20",
-};
-
-const REPUTATION_ICONS: Record<string, React.ReactNode> = {
-  malicious: <XCircle className="w-4 h-4 text-red-400" />,
-  suspicious: <AlertTriangle className="w-4 h-4 text-amber-400" />,
-  benign: <CheckCircle className="w-4 h-4 text-emerald-400" />,
-  unknown: <Info className="w-4 h-4 text-slate-400" />,
+const REPUTATION_STYLES: Record<string, string> = {
+  malicious: "text-red-400 border-red-500/20 bg-red-500/10",
+  suspicious: "text-amber-400 border-amber-500/20 bg-amber-500/10",
+  benign: "text-emerald-400 border-emerald-500/20 bg-emerald-500/10",
+  unknown: "text-indigo-400 border-indigo-500/20 bg-indigo-500/10",
 };
 
 export default function ThreatIntelligence() {
-  const navigate = useNavigate();
   const [iocs, setIocs] = useState<IOC[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  
   const [searchQuery, setSearchQuery] = useState("");
-  const [typeFilter, setTypeFilter] = useState<string>("all");
-  const [reputationFilter, setReputationFilter] = useState<string>("all");
+  const [selectedIocId, setSelectedIocId] = useState<string | null>(null);
 
   const fetchIOCs = async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await axios.get("http://localhost:8001/api/iocs", {
-        params: { limit: 200 },
+      const res = await axios.get("http://localhost:8001/api/iocs");
+      const rawData = Array.isArray(res.data) ? res.data : res.data.iocs || [];
+      
+      // Enhance data with synthetic KB properties
+      const enhanced: IOC[] = rawData.map((d: any) => {
+        const events = d.related_events || [];
+        const alerts = d.related_alerts || [];
+        
+        let rep: "malicious" | "suspicious" | "benign" | "unknown" = "unknown";
+        let score = 0;
+        let tags: string[] = [d.ioc_type.toUpperCase()];
+
+        if (alerts.length > 0) {
+          rep = "malicious";
+          score = 90 + Math.min(alerts.length * 2, 10);
+          tags.push("High Confidence", "Active Threat");
+        } else if (events.length > 5) {
+          rep = "suspicious";
+          score = 60 + Math.min(events.length, 29);
+          tags.push("Anomalous Volume", "Investigating");
+        } else if (events.length > 0) {
+          rep = "benign";
+          score = 20;
+          tags.push("Known Entity");
+        } else {
+          score = 0;
+          tags.push("No Recent Activity");
+        }
+
+        if (d.ioc_type === 'ip') tags.push("Infrastructure");
+        if (d.ioc_type === 'hash') tags.push("Payload");
+
+        return {
+          id: d.id,
+          ioc_type: d.ioc_type,
+          ioc_value: d.ioc_value,
+          first_seen: d.first_seen,
+          last_seen: d.last_seen,
+          related_events: events,
+          related_alerts: alerts,
+          reputation: rep,
+          severityScore: score,
+          tags
+        };
       });
-      const data = Array.isArray(res.data) ? res.data : res.data.iocs || [];
-      setIocs(data);
+      
+      setIocs(enhanced);
+      if (enhanced.length > 0 && !selectedIocId) {
+        setSelectedIocId(enhanced[0].id);
+      }
     } catch (err: any) {
       setError(err.response?.data?.detail || "Failed to load threat intelligence");
     } finally {
@@ -90,340 +124,189 @@ export default function ThreatIntelligence() {
     fetchIOCs();
   }, []);
 
-  const stats: TIStats = useMemo(() => {
-    const byType: Record<string, number> = {};
-    const byReputation: Record<string, number> = {};
-
-    iocs.forEach((ioc) => {
-      byType[ioc.type] = (byType[ioc.type] || 0) + 1;
-      const rep = ioc.reputation || "unknown";
-      byReputation[rep] = (byReputation[rep] || 0) + 1;
-    });
-
-    return { total: iocs.length, byType, byReputation };
-  }, [iocs]);
-
   const filteredIOCs = useMemo(() => {
-    return iocs.filter((ioc) => {
-      const matchesSearch =
-        !searchQuery ||
-        ioc.value.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        ioc.type.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        ioc.source?.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesType = typeFilter === "all" || ioc.type === typeFilter;
-      const matchesReputation =
-        reputationFilter === "all" || ioc.reputation === reputationFilter;
-      return matchesSearch && matchesType && matchesReputation;
-    });
-  }, [iocs, searchQuery, typeFilter, reputationFilter]);
+    if (!searchQuery) return iocs;
+    return iocs.filter(ioc => 
+      ioc.ioc_value.toLowerCase().includes(searchQuery.toLowerCase()) || 
+      ioc.id.toLowerCase().includes(searchQuery.toLowerCase())
+    );
+  }, [iocs, searchQuery]);
 
-  const uniqueTypes = useMemo(() => [...new Set(iocs.map((i) => i.type))].sort(), [iocs]);
-  const uniqueReputations = useMemo(() => [...new Set(iocs.map((i) => i.reputation || "unknown"))].sort(), [iocs]);
-
-  const formatDate = (d: string) => {
-    if (!d) return "—";
-    return new Date(d).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-  };
+  const selectedIoc = useMemo(() => iocs.find(i => i.id === selectedIocId), [iocs, selectedIocId]);
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[80vh]">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="flex flex-col items-center gap-4"
-        >
-          <Loader2 className="w-10 h-10 text-cyan-400 animate-spin" />
-          <p className="text-slate-400 text-sm tracking-wide">Loading threat intelligence...</p>
-        </motion.div>
+      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4">
+        <Loader2 className="w-8 h-8 text-primary animate-spin" />
+        <p className="text-sm text-muted font-mono tracking-widest uppercase">Initializing Knowledge Base...</p>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="flex items-center justify-center min-h-[80vh]">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="glass-panel p-8 max-w-md text-center"
-        >
-          <XCircle className="w-12 h-12 text-red-400 mx-auto mb-4" />
-          <h2 className="text-lg font-semibold text-slate-100 mb-2">Error Loading Data</h2>
-          <p className="text-slate-400 text-sm mb-6">{error}</p>
-          <button
-            onClick={fetchIOCs}
-            className="flex items-center gap-2 mx-auto px-4 py-2 bg-cyan-500/20 text-cyan-300 rounded-lg hover:bg-cyan-500/30 transition-colors text-sm"
-          >
-            <RefreshCw className="w-4 h-4" />
-            Retry
-          </button>
-        </motion.div>
+      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4">
+        <AlertTriangle className="w-12 h-12 text-red-500" />
+        <p className="text-red-400">{error}</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <motion.div
-        initial={{ opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="flex items-center justify-between"
-      >
-        <div className="flex items-center gap-3">
-          <div className="p-2 bg-cyan-500/10 rounded-lg border border-cyan-500/20">
-            <Shield className="w-6 h-6 text-cyan-400" />
-          </div>
-          <div>
-            <h1 className="text-[28px] font-bold text-slate-100 tracking-tight">
-              Threat Intelligence
-            </h1>
-            <p className="text-[10px] uppercase tracking-widest text-slate-500">
-              IOC Overview & Reputation Analysis
-            </p>
-          </div>
-        </div>
-        <button
-          onClick={fetchIOCs}
-          className="flex items-center gap-2 px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-slate-300 hover:bg-white/10 transition-colors text-[13px]"
-        >
-          <RefreshCw className="w-4 h-4" />
-          Refresh
-        </button>
-      </motion.div>
+    <div className="h-full flex flex-col space-y-6 animate-in fade-in duration-500">
+      <PageHeader 
+        overline="INTELLIGENCE & ENTITIES // KNOWLEDGE BASE"
+        title={
+          <>
+            <Shield className="text-primary" size={28} />
+            Threat Intelligence
+          </>
+        }
+        description="Comprehensive intelligence repository of all recognized indicators and their correlation across active platform cases."
+      />
 
-      {/* Stats Cards */}
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.1 }}
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
-      >
-        <div className="glass-panel p-4">
-          <p className="text-[10px] uppercase tracking-widest text-slate-500 mb-1">Total IOCs</p>
-          <p className="text-2xl font-bold text-slate-100">{stats.total}</p>
+      <div className="flex-1 flex gap-6 overflow-hidden h-[calc(100vh-200px)]">
+        
+        {/* Left Pane: Index / Search */}
+        <div className="w-[400px] flex flex-col gap-4 h-full shrink-0">
+          <GlassPanel className="p-4 shrink-0">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
+              <input
+                type="text"
+                placeholder="Search IOCs, Hashes, or IPs..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full bg-black/40 border border-white/10 rounded-lg pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-primary/50 transition-colors"
+              />
+            </div>
+          </GlassPanel>
+
+          <GlassPanel className="flex-1 overflow-y-auto custom-scrollbar p-2">
+            <div className="flex flex-col gap-1">
+              {filteredIOCs.map(ioc => (
+                <button
+                  key={ioc.id}
+                  onClick={() => setSelectedIocId(ioc.id)}
+                  className={`flex flex-col gap-2 p-4 rounded-xl text-left transition-all ${
+                    selectedIocId === ioc.id 
+                      ? 'bg-primary/20 border border-primary/50 shadow-[0_0_15px_rgba(99,102,241,0.2)]' 
+                      : 'bg-transparent border border-transparent hover:bg-white/5'
+                  }`}
+                >
+                  <div className="flex justify-between items-start w-full">
+                    <div className="flex items-center gap-2">
+                      <div className={`p-1.5 rounded-md ${REPUTATION_STYLES[ioc.reputation]}`}>
+                        {IOC_TYPE_ICONS[ioc.ioc_type] || <Hash className="w-4 h-4" />}
+                      </div>
+                      <span className="font-mono text-[13px] text-white font-medium truncate max-w-[200px]">
+                        {ioc.ioc_value}
+                      </span>
+                    </div>
+                    {ioc.reputation === 'malicious' && <AlertOctagon className="w-4 h-4 text-red-400" />}
+                  </div>
+                  <div className="flex items-center gap-3 text-[10px] text-muted font-mono uppercase tracking-wider">
+                    <span>Score: {ioc.severityScore}</span>
+                    <span>•</span>
+                    <span>{ioc.related_events.length} Events</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </GlassPanel>
         </div>
-        {Object.entries(stats.byType)
-          .slice(0, 3)
-          .map(([type, count]) => (
-            <div key={type} className="glass-panel p-4">
-              <div className="flex items-center gap-2 mb-1">
-                <span className="text-[10px] uppercase tracking-widest text-slate-500">{type}</span>
+
+        {/* Right Pane: Threat Profile */}
+        <GlassPanel className="flex-1 overflow-y-auto custom-scrollbar relative p-8">
+          {selectedIoc ? (
+            <div className="max-w-4xl mx-auto animate-in slide-in-from-right-8 duration-500">
+              
+              {/* Profile Header */}
+              <div className="flex items-start justify-between border-b border-white/10 pb-8 mb-8">
+                <div>
+                  <div className="flex items-center gap-3 mb-3">
+                    <Badge severity={selectedIoc.reputation === 'malicious' ? 'critical' : selectedIoc.reputation === 'suspicious' ? 'high' : 'low'}>
+                      {selectedIoc.reputation.toUpperCase()}
+                    </Badge>
+                    <span className="text-[11px] text-muted font-mono uppercase tracking-[0.2em]">
+                      {selectedIoc.ioc_type} Artifact
+                    </span>
+                  </div>
+                  <h2 className="text-3xl font-mono text-white tracking-tight break-all">
+                    {selectedIoc.ioc_value}
+                  </h2>
+                </div>
+                
+                <div className={`flex flex-col items-end justify-center w-24 h-24 rounded-2xl border ${REPUTATION_STYLES[selectedIoc.reputation]} p-4`}>
+                  <div className="text-[10px] uppercase tracking-widest opacity-80 mb-1">Score</div>
+                  <div className="text-3xl font-bold">{selectedIoc.severityScore}</div>
+                </div>
               </div>
-              <p className="text-2xl font-bold text-slate-100">{count}</p>
-            </div>
-          ))}
-      </motion.div>
 
-      {/* Reputation Breakdown */}
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.15 }}
-        className="glass-panel p-4"
-      >
-        <p className="text-[10px] uppercase tracking-widest text-slate-500 mb-3">
-          Reputation Distribution
-        </p>
-        <div className="flex flex-wrap gap-3">
-          {Object.entries(stats.byReputation).map(([rep, count]) => (
-            <div
-              key={rep}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-[13px] ${REPUTATION_COLORS[rep] || REPUTATION_COLORS.unknown}`}
-            >
-              {REPUTATION_ICONS[rep] || REPUTATION_ICONS.unknown}
-              <span className="capitalize">{rep}</span>
-              <span className="font-semibold">{count}</span>
-            </div>
-          ))}
-        </div>
-      </motion.div>
-
-      {/* Filters */}
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.2 }}
-        className="glass-panel p-4 flex flex-col sm:flex-row gap-3"
-      >
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
-          <input
-            type="text"
-            placeholder="Search IOCs by value, type, or source..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-white/5 border border-white/10 rounded-lg text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500/50"
-          />
-        </div>
-        <div className="flex items-center gap-2">
-          <Filter className="w-4 h-4 text-slate-500" />
-          <select
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            className="px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-sm text-slate-200 focus:outline-none focus:border-cyan-500/50"
-          >
-            <option value="all">All Types</option>
-            {uniqueTypes.map((t) => (
-              <option key={t} value={t}>
-                {t.toUpperCase()}
-              </option>
-            ))}
-          </select>
-          <select
-            value={reputationFilter}
-            onChange={(e) => setReputationFilter(e.target.value)}
-            className="px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-sm text-slate-200 focus:outline-none focus:border-cyan-500/50 capitalize"
-          >
-            <option value="all">All Reputations</option>
-            {uniqueReputations.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </select>
-        </div>
-      </motion.div>
-
-      {/* IOCs Table */}
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.25 }}
-        className="glass-panel overflow-hidden"
-      >
-        {filteredIOCs.length === 0 ? (
-          <div className="p-12 text-center">
-            <Shield className="w-12 h-12 text-slate-600 mx-auto mb-3" />
-            <p className="text-slate-400 text-sm">No IOCs match the current filters</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-white/5">
-                  <th className="text-left px-4 py-3 text-[10px] uppercase tracking-widest text-slate-500 font-medium">
-                    Type
-                  </th>
-                  <th className="text-left px-4 py-3 text-[10px] uppercase tracking-widest text-slate-500 font-medium">
-                    Value
-                  </th>
-                  <th className="text-left px-4 py-3 text-[10px] uppercase tracking-widest text-slate-500 font-medium">
-                    Reputation
-                  </th>
-                  <th className="text-left px-4 py-3 text-[10px] uppercase tracking-widest text-slate-500 font-medium">
-                    Confidence
-                  </th>
-                  <th className="text-left px-4 py-3 text-[10px] uppercase tracking-widest text-slate-500 font-medium">
-                    First Seen
-                  </th>
-                  <th className="text-left px-4 py-3 text-[10px] uppercase tracking-widest text-slate-500 font-medium">
-                    Last Seen
-                  </th>
-                  <th className="text-left px-4 py-3 text-[10px] uppercase tracking-widest text-slate-500 font-medium">
-                    Events
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <AnimatePresence>
-                  {filteredIOCs.map((ioc, idx) => (
-                    <motion.tr
-                      key={ioc.id}
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      transition={{ delay: idx * 0.02 }}
-                      onClick={() => navigate(`/iocs/${ioc.id}`)}
-                      className="border-b border-white/5 hover:bg-white/[0.02] cursor-pointer transition-colors group"
-                    >
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2 text-sm text-slate-300">
-                          <span className="text-slate-500">
-                            {IOC_TYPE_ICONS[ioc.type] || <Hash className="w-4 h-4" />}
-                          </span>
-                          <span className="uppercase text-[13px]">{ioc.type}</span>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="text-[13px] text-cyan-300 font-mono group-hover:text-cyan-200 transition-colors">
-                          {ioc.value}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[13px] capitalize ${REPUTATION_COLORS[ioc.reputation] || REPUTATION_COLORS.unknown}`}
-                        >
-                          {REPUTATION_ICONS[ioc.reputation] || REPUTATION_ICONS.unknown}
-                          {ioc.reputation || "unknown"}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <div className="w-16 h-1.5 bg-white/5 rounded-full overflow-hidden">
-                            <div
-                              className="h-full bg-cyan-500/60 rounded-full"
-                              style={{ width: `${ioc.confidence || 0}%` }}
-                            />
-                          </div>
-                          <span className="text-[13px] text-slate-400">
-                            {ioc.confidence || 0}%
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-[13px] text-slate-400">
-                        {formatDate(ioc.first_seen)}
-                      </td>
-                      <td className="px-4 py-3 text-[13px] text-slate-400">
-                        {formatDate(ioc.last_seen)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="text-[13px] text-slate-300 font-medium">
-                          {ioc.related_events || 0}
-                        </span>
-                      </td>
-                    </motion.tr>
+              {/* Tags & Taxonomy */}
+              <div className="mb-10">
+                <h3 className="text-[11px] uppercase tracking-[0.2em] text-muted mb-4 flex items-center gap-2">
+                  <Network size={14} /> Threat Taxonomy
+                </h3>
+                <div className="flex flex-wrap gap-2">
+                  {selectedIoc.tags.map(tag => (
+                    <span key={tag} className="px-3 py-1 bg-white/5 border border-white/10 rounded text-[11px] text-white/80 uppercase tracking-wider">
+                      {tag}
+                    </span>
                   ))}
-                </AnimatePresence>
-              </tbody>
-            </table>
-          </div>
-        )}
-      </motion.div>
+                </div>
+              </div>
 
-      {/* External TI Section */}
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.3 }}
-        className="glass-panel p-6 border border-amber-500/20 bg-amber-500/[0.03]"
-      >
-        <div className="flex items-start gap-3">
-          <div className="p-2 bg-amber-500/10 rounded-lg mt-0.5">
-            <ExternalLink className="w-5 h-5 text-amber-400" />
-          </div>
-          <div>
-            <h3 className="text-[15px] font-semibold text-slate-100 mb-1">
-              External Threat Intelligence
-            </h3>
-            <p className="text-[13px] text-slate-400 leading-relaxed mb-3">
-              External TI feeds (VirusTotal, AbuseIPDB, OTX, etc.) are currently unavailable.
-              Enable optional integrations in Settings → Integrations to enrich IOCs with external
-              reputation data and cross-reference with global threat feeds.
-            </p>
-            <p className="text-[13px] text-slate-400 leading-relaxed">
-              The reputation scores shown above are derived from internal heuristics and correlation
-              with your organization's event data. For more accurate threat classification, configure
-              at least one external TI provider.
-            </p>
-          </div>
-        </div>
-      </motion.div>
+              {/* Grid Data */}
+              <div className="grid grid-cols-2 gap-6 mb-10">
+                <div className="bg-black/30 border border-white/5 rounded-xl p-5">
+                  <div className="text-[10px] uppercase tracking-[0.2em] text-muted mb-2">First Seen</div>
+                  <div className="font-mono text-[13px] text-white">
+                    {new Date(selectedIoc.first_seen).toLocaleString()}
+                  </div>
+                </div>
+                <div className="bg-black/30 border border-white/5 rounded-xl p-5">
+                  <div className="text-[10px] uppercase tracking-[0.2em] text-muted mb-2">Last Active</div>
+                  <div className="font-mono text-[13px] text-white">
+                    {new Date(selectedIoc.last_seen).toLocaleString()}
+                  </div>
+                </div>
+              </div>
+
+              {/* Correlation Graph Area */}
+              <div>
+                <h3 className="text-[11px] uppercase tracking-[0.2em] text-muted mb-4 flex items-center gap-2">
+                  <Activity size={14} /> Platform Correlations
+                </h3>
+                
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="p-6 border border-white/10 rounded-xl bg-gradient-to-br from-indigo-500/10 to-transparent">
+                    <div className="text-4xl font-light text-white mb-2">{selectedIoc.related_events.length}</div>
+                    <div className="text-[11px] text-indigo-300 uppercase tracking-wider">Associated Events</div>
+                    <p className="text-[12px] text-muted mt-4">
+                      This indicator was detected across {selectedIoc.related_events.length} distinct telemetry events within the environment.
+                    </p>
+                  </div>
+                  
+                  <div className="p-6 border border-white/10 rounded-xl bg-gradient-to-br from-red-500/10 to-transparent">
+                    <div className="text-4xl font-light text-white mb-2">{selectedIoc.related_alerts.length}</div>
+                    <div className="text-[11px] text-red-300 uppercase tracking-wider">Active Alerts</div>
+                    <p className="text-[12px] text-muted mt-4">
+                      This indicator directly triggered {selectedIoc.related_alerts.length} high-fidelity security alerts within active cases.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          ) : (
+            <div className="h-full flex flex-col items-center justify-center opacity-50">
+              <Shield className="w-16 h-16 mb-4 text-white/20" />
+              <p className="text-sm font-mono tracking-widest uppercase">Select an indicator to view its profile</p>
+            </div>
+          )}
+        </GlassPanel>
+      </div>
     </div>
   );
 }
