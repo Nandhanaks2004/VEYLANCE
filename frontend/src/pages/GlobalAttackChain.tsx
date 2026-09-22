@@ -68,6 +68,17 @@ export default function GlobalAttackChain() {
     }
   });
 
+  const getMitrePhase = (eventType: string) => {
+    const et = (eventType || '').toLowerCase();
+    if (et.includes('auth_fail')) return 'CREDENTIAL ACCESS';
+    if (et.includes('auth_success')) return 'INITIAL ACCESS';
+    if (et.includes('powershell') || et.includes('cmd') || et.includes('process')) return 'EXECUTION';
+    if (et.includes('malware') || et.includes('ransomware')) return 'IMPACT';
+    if (et.includes('network') || et.includes('connection') || et.includes('dns')) return 'COMMAND & CONTROL';
+    if (et.includes('privilege') || et.includes('admin')) return 'PRIVILEGE ESCALATION';
+    return 'DISCOVERY';
+  };
+
   const nodes = groupedEvents.map((ev, i) => {
     const isCritical = ev.event_type?.includes('powershell') || ev.event_type?.includes('malware') || ev.event_type?.includes('auth_fail');
     const isWarning = ev.event_type?.includes('anomaly') || ev.event_type?.includes('auth_success');
@@ -80,7 +91,8 @@ export default function GlobalAttackChain() {
       user: ev.username,
       cmd: ev.command_line || ev.process,
       type: isCritical ? 'malicious' : (isWarning ? 'suspicious' : 'info'),
-      count: ev.count
+      count: ev.count,
+      phase: getMitrePhase(ev.event_type)
     };
   });
 
@@ -114,71 +126,93 @@ export default function GlobalAttackChain() {
       />
 
       <GlassPanel className="flex-1 overflow-hidden relative p-8 flex flex-col items-center justify-center bg-[url('/grid-pattern.svg')] bg-center">
-        {/* Full Screen Graph Render */}
         <div className="w-full h-full overflow-x-auto custom-scrollbar flex items-center">
-          <div className="flex items-center min-w-max px-24 relative h-[300px]">
-            {/* Glowing Rail */}
-            <div className="absolute top-1/2 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-primary/30 to-transparent -translate-y-1/2 z-0" />
-            <div className="absolute top-1/2 left-0 right-0 h-[1px] bg-primary/50 -translate-y-1/2 z-0 shadow-[0_0_15px_rgba(99,102,241,0.5)]" />
+          <div className="flex items-center min-w-max px-12 relative py-20">
+            {/* The Thick Connecting Rail */}
+            <div className="absolute top-1/2 left-12 right-12 h-1.5 bg-white/5 -translate-y-1/2 z-0 rounded-full" />
             
             {nodes.map((node, i) => {
-              const isTop = i % 2 === 0;
               const NodeIcon = node.title.includes('auth') ? Key : node.title.includes('process') ? Terminal : node.title.includes('network') ? Network : Zap;
               
               const colorClass = node.type === 'malicious' 
-                ? 'text-red-400 border-red-500/50 bg-red-500/10 shadow-[0_0_25px_rgba(239,68,68,0.25)]' :
+                ? 'border-red-500/50 bg-red-500/5 hover:border-red-500/80 hover:shadow-[0_15px_40px_rgba(239,68,68,0.2)]' :
                 node.type === 'suspicious' 
-                ? 'text-amber-400 border-amber-500/50 bg-amber-500/10 shadow-[0_0_25px_rgba(245,158,11,0.25)]' :
-                'text-indigo-400 border-indigo-500/50 bg-indigo-500/10 shadow-[0_0_25px_rgba(99,102,241,0.25)]';
+                ? 'border-amber-500/50 bg-amber-500/5 hover:border-amber-500/80 hover:shadow-[0_15px_40px_rgba(245,158,11,0.2)]' :
+                'border-indigo-500/50 bg-indigo-500/5 hover:border-indigo-500/80 hover:shadow-[0_15px_40px_rgba(99,102,241,0.2)]';
+                
+              const headerColorClass = node.type === 'malicious' 
+                ? 'bg-red-500/20 text-red-400' :
+                node.type === 'suspicious' 
+                ? 'bg-amber-500/20 text-amber-400' :
+                'bg-indigo-500/20 text-indigo-400';
 
               return (
                 <div key={node.id} className="relative z-10 flex items-center shrink-0">
-                  {i > 0 && <div className="w-32 h-px bg-transparent" />}
                   
+                  {/* Connection Segment (Pulse Effect) */}
+                  {i > 0 && (
+                     <div className={`w-16 h-1.5 relative overflow-hidden ${
+                       node.type === 'malicious' ? 'bg-gradient-to-r from-transparent to-red-500/50' : 
+                       node.type === 'suspicious' ? 'bg-gradient-to-r from-transparent to-amber-500/50' : 
+                       'bg-gradient-to-r from-transparent to-indigo-500/50'
+                     }`}>
+                       <motion.div 
+                         animate={{ x: ['-100%', '100%'] }} 
+                         transition={{ repeat: Infinity, duration: 2, ease: 'linear' }}
+                         className="absolute inset-0 bg-white/30 w-1/2" 
+                       />
+                     </div>
+                  )}
+                  
+                  {/* Phase Card */}
                   <motion.div 
-                    initial={{ opacity: 0, scale: 0.8 }} 
-                    animate={{ opacity: 1, scale: 1 }} 
-                    transition={{ delay: i * 0.1 }}
-                    className="relative group cursor-crosshair"
+                    initial={{ opacity: 0, y: 20 }} 
+                    animate={{ opacity: 1, y: 0 }} 
+                    transition={{ delay: i * 0.15 }}
+                    className={`w-[260px] rounded-xl border backdrop-blur-xl shadow-2xl overflow-hidden flex flex-col transition-all duration-300 hover:-translate-y-2 ${colorClass}`}
                   >
-                    {/* The Node Glyph */}
-                    <div className={`w-14 h-14 rounded-full border flex items-center justify-center backdrop-blur-md transition-all duration-300 group-hover:scale-125 ${colorClass}`}>
-                      <NodeIcon size={22} />
+                    {/* Header Area */}
+                    <div className={`p-3.5 flex items-center justify-between border-b border-white/5 ${headerColorClass}`}>
+                      <span className="text-[10px] font-mono font-bold tracking-[0.2em] truncate pr-2">{node.phase}</span>
+                      <NodeIcon size={14} className="shrink-0" />
                     </div>
                     
-                    {/* Count Badge */}
-                    {node.count > 1 && (
-                      <div className="absolute -top-2 -right-2 bg-white text-black text-[10px] font-bold px-1.5 py-0.5 rounded-md border border-white/20 shadow-lg">
-                        x{node.count}
-                      </div>
-                    )}
-
-                    {/* Minimalist Labels (Alternating Top/Bottom) */}
-                    <div className={`absolute left-1/2 -translate-x-1/2 w-max text-center transition-all duration-300 opacity-80 group-hover:opacity-100 group-hover:-translate-y-1 ${isTop ? 'bottom-full mb-5' : 'top-full mt-5'}`}>
-                      <div className="text-[10px] text-muted font-mono mb-1.5">{node.time}</div>
-                      <div className={`text-[13px] font-bold uppercase tracking-[0.15em] mb-1.5 ${
-                        node.type === 'malicious' ? 'text-red-400' : node.type === 'suspicious' ? 'text-amber-400' : 'text-indigo-400'
-                      }`}>
-                        {node.title.replace(/_/g, ' ')}
-                      </div>
-                      <div className="text-[11px] text-white/80 font-medium tracking-wide">{node.host}</div>
-                      <div className="text-[10px] text-muted/60">{node.user}</div>
-                    </div>
-
-                    {/* Hover Glass Tooltip */}
-                    {node.cmd && node.cmd !== '-' && (
-                      <div className="absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 mt-20 opacity-0 group-hover:opacity-100 group-hover:mt-16 transition-all duration-300 pointer-events-none z-50">
-                        <div className="w-max max-w-[320px] p-4 rounded-xl bg-black/90 backdrop-blur-2xl border border-white/10 shadow-2xl">
-                          <div className="text-[10px] uppercase text-muted mb-2 tracking-widest flex items-center gap-2">
-                            <Terminal size={12} />
-                            Command / Process
-                          </div>
-                          <div className="text-[11px] font-mono text-white/80 whitespace-pre-wrap break-all leading-relaxed">
-                            {node.cmd}
-                          </div>
+                    {/* Body Area */}
+                    <div className="p-5 flex flex-col gap-4">
+                      <div>
+                        <div className="text-[10px] text-muted font-mono mb-2">{node.time}</div>
+                        <div className="flex items-start gap-2">
+                          <h4 className="text-[15px] font-bold text-white tracking-wide leading-snug">
+                            {node.title.replace(/_/g, ' ')}
+                          </h4>
+                          {node.count > 1 && (
+                            <span className="bg-white/10 text-white text-[10px] px-1.5 py-0.5 rounded-md font-bold shrink-0 mt-0.5">
+                              x{node.count}
+                            </span>
+                          )}
                         </div>
                       </div>
-                    )}
+                      
+                      <div className="space-y-2 mt-2 pt-4 border-t border-white/5">
+                        <div className="flex justify-between items-center">
+                          <span className="text-[10px] text-muted uppercase tracking-wider">Target Host</span>
+                          <span className="text-[12px] text-white/90 font-mono truncate max-w-[130px]">{node.host}</span>
+                        </div>
+                        <div className="flex justify-between items-center">
+                          <span className="text-[10px] text-muted uppercase tracking-wider">Account</span>
+                          <span className="text-[12px] text-white/90 truncate max-w-[130px]">{node.user}</span>
+                        </div>
+                      </div>
+                      
+                      {node.cmd && node.cmd !== '-' && (
+                        <div className="mt-2 pt-3">
+                           <div className="text-[9px] uppercase tracking-widest text-muted/60 mb-2">Command / Process</div>
+                           <div className="p-3 rounded-lg bg-black/40 border border-white/5 text-[11px] text-white/70 font-mono break-all line-clamp-3">
+                             {node.cmd}
+                           </div>
+                        </div>
+                      )}
+                    </div>
                   </motion.div>
                 </div>
               );
