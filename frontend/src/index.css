@@ -53,19 +53,43 @@
 
 @layer components {
   .glass-panel {
-    @apply bg-surface border border-border backdrop-blur-xl rounded-2xl shadow-xl;
+    @apply bg-surface border border-border backdrop-blur-xl rounded-2xl shadow-xl transition-all duration-300;
+  }
+  
+  .liquid-glass {
+    @apply relative bg-black/60 backdrop-blur-2xl border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.5)] transition-all duration-300;
+  }
+
+  .liquid-glass-glow {
+    @apply relative;
+  }
+  
+  .liquid-glass-glow::before {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    background: linear-gradient(90deg, rgba(139,92,246,0.3), rgba(0,229,255,0.3));
+    border-radius: inherit;
+    filter: blur(10px);
+    opacity: 0;
+    transition: opacity 0.5s ease;
+    z-index: -1;
+  }
+  
+  .liquid-glass-glow:hover::before, .liquid-glass-glow:focus-within::before {
+    opacity: 1;
   }
   
   .input-field {
-    @apply bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-[14px] text-white focus:outline-none focus:border-primary/50 transition-colors placeholder:text-muted/50;
+    @apply liquid-glass rounded-xl px-4 py-3 text-[14px] text-white focus:outline-none focus:border-primary/50 placeholder:text-muted/50;
   }
   
   .btn-primary {
-    @apply bg-primary/10 hover:bg-primary/20 text-primary border border-primary/30 px-6 py-2.5 rounded-xl font-medium transition-all;
+    @apply relative overflow-hidden bg-primary/20 text-primary border border-primary/30 px-6 py-2.5 rounded-xl font-medium transition-all hover:bg-primary/30 hover:shadow-[0_0_20px_rgba(139,92,246,0.4)] hover:-translate-y-0.5;
   }
   
   .btn-secondary {
-    @apply bg-white/5 hover:bg-white/10 text-white border border-white/10 px-6 py-2.5 rounded-xl font-medium transition-all;
+    @apply liquid-glass hover:bg-white/10 text-white px-6 py-2.5 rounded-xl font-medium transition-all hover:-translate-y-0.5;
   }
 
   /* Custom Scrollbar for a premium feel */

@@ -9,7 +9,7 @@ interface GlassPanelProps extends React.HTMLAttributes<HTMLDivElement> {
 export function GlassPanel({ children, className = '', glow = false, ...props }: GlassPanelProps) {
   return (
     <div 
-      className={`glass-panel relative overflow-hidden ${className}`} 
+      className={`liquid-glass relative overflow-hidden group hover:-translate-y-1 hover:shadow-[0_15px_40px_rgba(0,0,0,0.6)] ${className}`} 
       {...props}
     >
       {glow && (

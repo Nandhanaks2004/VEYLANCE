@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, useLocation } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Grid2x2, Activity, Diamond, Briefcase, Search, Network, 
   Hexagon, User, Server, AlignEndVertical, FileText, Crosshair, Settings, ChevronDown, Layers
@@ -156,16 +156,18 @@ function Topbar() {
       
       {/* Search */}
       <div className="flex items-center flex-1">
-        <div className="relative w-[400px] group">
-          <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-muted group-focus-within:text-primary transition-colors" />
-          <input 
-            type="text" 
-            placeholder="Search events, alerts, cases, IOCs..." 
-            className="w-full glass-panel py-2.5 pl-11 pr-12 text-[13px] text-text placeholder:text-muted/60 focus:outline-none focus:border-primary/50 transition-all shadow-none"
-          />
-          <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 opacity-60">
-            <kbd className="bg-white/5 border border-white/10 rounded px-1.5 py-0.5 text-[10px] font-mono text-muted">Ctrl</kbd>
-            <kbd className="bg-white/5 border border-white/10 rounded px-1.5 py-0.5 text-[10px] font-mono text-muted">K</kbd>
+        <div className="relative w-[400px] liquid-glass-glow group">
+          <div className="relative flex items-center bg-black/80 rounded-xl border border-white/10 overflow-hidden backdrop-blur-xl">
+            <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-muted group-focus-within:text-primary transition-colors" />
+            <input 
+              type="text" 
+              placeholder="Search events, alerts, cases, IOCs..." 
+              className="w-full bg-transparent py-2.5 pl-11 pr-12 text-[13px] text-white placeholder:text-muted/60 focus:outline-none transition-all"
+            />
+            <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 opacity-60">
+              <kbd className="bg-white/5 border border-white/10 rounded px-1.5 py-0.5 text-[10px] font-mono text-muted">Ctrl</kbd>
+              <kbd className="bg-white/5 border border-white/10 rounded px-1.5 py-0.5 text-[10px] font-mono text-muted">K</kbd>
+            </div>
           </div>
         </div>
       </div>
@@ -232,42 +234,53 @@ function AppLayout() {
         <Topbar />
         <div className="flex-1 overflow-y-auto custom-scrollbar overflow-x-hidden p-10 relative z-10">
           <div className="max-w-[1400px] mx-auto">
-            <Routes>
-              {/* Monitor */}
-              <Route path="/" element={<Dashboard />} />
-              <Route path="/events" element={<LiveEvents />} />
-              <Route path="/alerts" element={<Alerts />} />
-              <Route path="/alerts/:id" element={<AlertDetail />} />
-              
-              {/* Investigate */}
-              <Route path="/cases" element={<Cases />} />
-              <Route path="/cases/:id" element={<CaseInvestigation />} />
-              <Route path="/investigations" element={<DeepInvestigations />} />
-              <Route path="/timeline" element={<Timeline />} />
-              <Route path="/attack-chain" element={<GlobalAttackChain />} />
-              
-              {/* Intelligence */}
-              <Route path="/ti" element={<ThreatIntelligence />} />
-              <Route path="/iocs" element={<IOCs />} />
-              <Route path="/iocs/:id" element={<IOCDetail />} />
-              <Route path="/users" element={<Users />} />
-              <Route path="/users/:username" element={<UserDetail />} />
-              <Route path="/endpoints" element={<Endpoints />} />
-              <Route path="/endpoints/:hostname" element={<EndpointDetail />} />
-              
-              {/* Operate */}
-              <Route path="/ingestion" element={<DataSources />} />
-              <Route path="/ingest" element={<DataSources />} />
-              <Route path="/sources" element={<DataSources />} />
-              <Route path="/rules" element={<DetectionRules />} />
-              
-              {/* Closure & Audit */}
-              <Route path="/reports" element={<Reports />} />
-              <Route path="/settings" element={<SystemHealth />} />
-              
-              {/* Catch-all */}
-              <Route path="*" element={<div className="text-muted text-sm flex items-center justify-center h-full">Module under construction</div>} />
-            </Routes>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={location.pathname}
+                initial={{ opacity: 0, y: 10, filter: 'blur(5px)' }}
+                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                exit={{ opacity: 0, y: -10, filter: 'blur(5px)' }}
+                transition={{ duration: 0.3, ease: 'easeInOut' }}
+                className="h-full"
+              >
+                <Routes location={location} key={location.pathname}>
+                  {/* Monitor */}
+                  <Route path="/" element={<Dashboard />} />
+                  <Route path="/events" element={<LiveEvents />} />
+                  <Route path="/alerts" element={<Alerts />} />
+                  <Route path="/alerts/:id" element={<AlertDetail />} />
+                  
+                  {/* Investigate */}
+                  <Route path="/cases" element={<Cases />} />
+                  <Route path="/cases/:id" element={<CaseInvestigation />} />
+                  <Route path="/investigations" element={<DeepInvestigations />} />
+                  <Route path="/timeline" element={<Timeline />} />
+                  <Route path="/attack-chain" element={<GlobalAttackChain />} />
+                  
+                  {/* Intelligence */}
+                  <Route path="/ti" element={<ThreatIntelligence />} />
+                  <Route path="/iocs" element={<IOCs />} />
+                  <Route path="/iocs/:id" element={<IOCDetail />} />
+                  <Route path="/users" element={<Users />} />
+                  <Route path="/users/:username" element={<UserDetail />} />
+                  <Route path="/endpoints" element={<Endpoints />} />
+                  <Route path="/endpoints/:hostname" element={<EndpointDetail />} />
+                  
+                  {/* Operate */}
+                  <Route path="/ingestion" element={<DataSources />} />
+                  <Route path="/ingest" element={<DataSources />} />
+                  <Route path="/sources" element={<DataSources />} />
+                  <Route path="/rules" element={<DetectionRules />} />
+                  
+                  {/* Closure & Audit */}
+                  <Route path="/reports" element={<Reports />} />
+                  <Route path="/settings" element={<SystemHealth />} />
+                  
+                  {/* Catch-all */}
+                  <Route path="*" element={<div className="text-muted text-sm flex items-center justify-center h-full">Module under construction</div>} />
+                </Routes>
+              </motion.div>
+            </AnimatePresence>
           </div>
         </div>
       </main>
