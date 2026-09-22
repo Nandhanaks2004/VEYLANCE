@@ -6,7 +6,7 @@ from backend.core.database import engine, Base
 from backend.core.config import settings
 
 # Import routers
-from backend.api import events, alerts, cases, iocs, users, endpoints, health, monitor, scenarios
+from backend.api import events, alerts, cases, iocs, users, endpoints, health, monitor, scenarios, osint
 from backend.realtime.websocket import manager
 
 # Create tables (For dev/SQLite. Use Alembic for production)
@@ -39,6 +39,7 @@ app.include_router(cases.router, prefix="/api/cases", tags=["cases"])
 app.include_router(monitor.router, prefix="/api/monitor", tags=["monitor"])
 app.include_router(scenarios.router, prefix="/api/scenarios", tags=["scenarios"])
 app.include_router(iocs.router, prefix="/api/iocs", tags=["iocs"])
+app.include_router(osint.router, prefix="/api/osint", tags=["osint"])
 app.include_router(users.router, prefix="/api/users", tags=["users"])
 app.include_router(endpoints.router, prefix="/api/endpoints", tags=["endpoints"])
 app.include_router(health.router, prefix="/api/health", tags=["system"])
