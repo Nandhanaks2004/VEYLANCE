@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { GlassPanel } from '../components/common/GlassPanel';
 import { Badge } from '../components/common/Badge';
-import { ShieldAlert, RefreshCw, Crosshair, Network, Zap } from 'lucide-react';
+import { ShieldAlert, RefreshCw, Crosshair, Network, Zap, Key, Terminal, Server } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { PageHeader } from '../components/common/PageHeader';
@@ -52,19 +52,35 @@ export default function GlobalAttackChain() {
     );
   }
 
-  // Same Node mapping logic as CaseInvestigation
-  const nodes = events.map((ev, i) => {
+  // Intelligent Event Deduplication (Grouping)
+  const groupedEvents: any[] = [];
+  events.forEach((ev) => {
+    const last = groupedEvents[groupedEvents.length - 1];
+    if (last && last.event_type === ev.event_type) {
+      last.count = (last.count || 1) + 1;
+      last.endTime = new Date(ev.timestamp).toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    } else {
+      groupedEvents.push({ 
+        ...ev, 
+        count: 1, 
+        startTime: new Date(ev.timestamp).toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }) 
+      });
+    }
+  });
+
+  const nodes = groupedEvents.map((ev, i) => {
     const isCritical = ev.event_type?.includes('powershell') || ev.event_type?.includes('malware') || ev.event_type?.includes('auth_fail');
     const isWarning = ev.event_type?.includes('anomaly') || ev.event_type?.includes('auth_success');
     
     return {
       id: `node-${i}`,
       title: ev.event_type,
-      time: new Date(ev.timestamp).toLocaleTimeString(),
+      time: ev.count > 1 ? `${ev.startTime} - ${ev.endTime}` : ev.startTime,
       host: ev.hostname,
       user: ev.username,
       cmd: ev.command_line || ev.process,
-      type: isCritical ? 'malicious' : (isWarning ? 'suspicious' : 'info')
+      type: isCritical ? 'malicious' : (isWarning ? 'suspicious' : 'info'),
+      count: ev.count
     };
   });
 
@@ -97,63 +113,76 @@ export default function GlobalAttackChain() {
         }
       />
 
-      <GlassPanel className="flex-1 overflow-hidden relative p-8 flex items-center justify-center bg-[url('/grid-pattern.svg')] bg-center">
+      <GlassPanel className="flex-1 overflow-hidden relative p-8 flex flex-col items-center justify-center bg-[url('/grid-pattern.svg')] bg-center">
         {/* Full Screen Graph Render */}
-        <div className="w-full max-w-[1200px] overflow-x-auto custom-scrollbar pb-10">
-          <div className="flex items-center min-w-max px-12 relative pt-[100px] pb-[100px]">
-            {/* Horizontal Line connecting all */}
-            <div className="absolute top-1/2 left-0 right-0 h-0.5 bg-white/10 -translate-y-1/2 z-0" />
+        <div className="w-full h-full overflow-x-auto custom-scrollbar flex items-center">
+          <div className="flex items-center min-w-max px-24 relative h-[300px]">
+            {/* Glowing Rail */}
+            <div className="absolute top-1/2 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-primary/30 to-transparent -translate-y-1/2 z-0" />
+            <div className="absolute top-1/2 left-0 right-0 h-[1px] bg-primary/50 -translate-y-1/2 z-0 shadow-[0_0_15px_rgba(99,102,241,0.5)]" />
             
-            {nodes.map((node, i) => (
-              <div key={node.id} className="relative z-10 flex items-center">
-                
-                {/* Connector from previous node */}
-                {i > 0 && <div className="w-16 h-0.5 bg-white/20" />}
-                
-                {/* Node Container */}
-                <motion.div 
-                  initial={{ opacity: 0, scale: 0.8 }} 
-                  animate={{ opacity: 1, scale: 1 }} 
-                  transition={{ delay: i * 0.1 }}
-                  className="relative group"
-                >
-                  <div className={`w-[220px] rounded-xl border p-4 backdrop-blur-xl shadow-xl transition-all cursor-crosshair hover:-translate-y-1 ${
-                    node.type === 'malicious' ? 'bg-red-500/10 border-red-500/30 hover:border-red-500/60 hover:shadow-[0_0_30px_rgba(239,68,68,0.2)]' :
-                    node.type === 'suspicious' ? 'bg-amber-500/10 border-amber-500/30 hover:border-amber-500/60 hover:shadow-[0_0_30px_rgba(245,158,11,0.2)]' :
-                    'bg-white/5 border-white/10 hover:border-white/30 hover:shadow-[0_0_30px_rgba(255,255,255,0.1)]'
-                  }`}>
-                    <div className="flex items-center justify-between mb-3 border-b border-white/5 pb-2">
-                      <span className="text-[10px] font-mono text-muted">{node.time}</span>
-                      {node.type === 'malicious' && <Zap size={12} className="text-red-400" />}
+            {nodes.map((node, i) => {
+              const isTop = i % 2 === 0;
+              const NodeIcon = node.title.includes('auth') ? Key : node.title.includes('process') ? Terminal : node.title.includes('network') ? Network : Zap;
+              
+              const colorClass = node.type === 'malicious' 
+                ? 'text-red-400 border-red-500/50 bg-red-500/10 shadow-[0_0_25px_rgba(239,68,68,0.25)]' :
+                node.type === 'suspicious' 
+                ? 'text-amber-400 border-amber-500/50 bg-amber-500/10 shadow-[0_0_25px_rgba(245,158,11,0.25)]' :
+                'text-indigo-400 border-indigo-500/50 bg-indigo-500/10 shadow-[0_0_25px_rgba(99,102,241,0.25)]';
+
+              return (
+                <div key={node.id} className="relative z-10 flex items-center shrink-0">
+                  {i > 0 && <div className="w-32 h-px bg-transparent" />}
+                  
+                  <motion.div 
+                    initial={{ opacity: 0, scale: 0.8 }} 
+                    animate={{ opacity: 1, scale: 1 }} 
+                    transition={{ delay: i * 0.1 }}
+                    className="relative group cursor-crosshair"
+                  >
+                    {/* The Node Glyph */}
+                    <div className={`w-14 h-14 rounded-full border flex items-center justify-center backdrop-blur-md transition-all duration-300 group-hover:scale-125 ${colorClass}`}>
+                      <NodeIcon size={22} />
                     </div>
                     
-                    <h4 className={`text-[13px] font-medium mb-3 ${
-                      node.type === 'malicious' ? 'text-red-400' :
-                      node.type === 'suspicious' ? 'text-amber-400' : 'text-white/90'
-                    }`}>
-                      {node.title.replace(/_/g, ' ')}
-                    </h4>
-
-                    <div className="space-y-1.5 text-[11px]">
-                      <div className="flex justify-between">
-                        <span className="text-muted/60">Host</span>
-                        <span className="text-white/80 font-mono truncate max-w-[120px]">{node.host || '-'}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-muted/60">User</span>
-                        <span className="text-white/80 truncate max-w-[120px]">{node.user || '-'}</span>
-                      </div>
-                    </div>
-
-                    {node.cmd && node.cmd !== '-' && (
-                      <div className="mt-3 p-2 rounded bg-black/40 border border-white/5 text-[10px] text-muted font-mono truncate">
-                        {node.cmd}
+                    {/* Count Badge */}
+                    {node.count > 1 && (
+                      <div className="absolute -top-2 -right-2 bg-white text-black text-[10px] font-bold px-1.5 py-0.5 rounded-md border border-white/20 shadow-lg">
+                        x{node.count}
                       </div>
                     )}
-                  </div>
-                </motion.div>
-              </div>
-            ))}
+
+                    {/* Minimalist Labels (Alternating Top/Bottom) */}
+                    <div className={`absolute left-1/2 -translate-x-1/2 w-max text-center transition-all duration-300 opacity-80 group-hover:opacity-100 group-hover:-translate-y-1 ${isTop ? 'bottom-full mb-5' : 'top-full mt-5'}`}>
+                      <div className="text-[10px] text-muted font-mono mb-1.5">{node.time}</div>
+                      <div className={`text-[13px] font-bold uppercase tracking-[0.15em] mb-1.5 ${
+                        node.type === 'malicious' ? 'text-red-400' : node.type === 'suspicious' ? 'text-amber-400' : 'text-indigo-400'
+                      }`}>
+                        {node.title.replace(/_/g, ' ')}
+                      </div>
+                      <div className="text-[11px] text-white/80 font-medium tracking-wide">{node.host}</div>
+                      <div className="text-[10px] text-muted/60">{node.user}</div>
+                    </div>
+
+                    {/* Hover Glass Tooltip */}
+                    {node.cmd && node.cmd !== '-' && (
+                      <div className="absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 mt-20 opacity-0 group-hover:opacity-100 group-hover:mt-16 transition-all duration-300 pointer-events-none z-50">
+                        <div className="w-max max-w-[320px] p-4 rounded-xl bg-black/90 backdrop-blur-2xl border border-white/10 shadow-2xl">
+                          <div className="text-[10px] uppercase text-muted mb-2 tracking-widest flex items-center gap-2">
+                            <Terminal size={12} />
+                            Command / Process
+                          </div>
+                          <div className="text-[11px] font-mono text-white/80 whitespace-pre-wrap break-all leading-relaxed">
+                            {node.cmd}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </motion.div>
+                </div>
+              );
+            })}
           </div>
         </div>
       </GlassPanel>
