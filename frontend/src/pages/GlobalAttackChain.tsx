@@ -5,6 +5,7 @@ import { Badge } from '../components/common/Badge';
 import { ShieldAlert, RefreshCw, Crosshair, Network, Zap } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { PageHeader } from '../components/common/PageHeader';
 
 export default function GlobalAttackChain() {
   const [loading, setLoading] = useState(true);
@@ -26,7 +27,7 @@ export default function GlobalAttackChain() {
         
         if (top) {
           setCriticalCase(top);
-          const evRes = await axios.get(`http://localhost:8001/api/cases/${top.id}/events`);
+          const evRes = await axios.get(`http://localhost:8001/api/cases/${top.id}/timeline`);
           setEvents(evRes.data || []);
         }
       } catch (err) {
@@ -69,31 +70,32 @@ export default function GlobalAttackChain() {
 
   return (
     <div className="h-full flex flex-col space-y-6 animate-in fade-in duration-500">
-      <header className="flex justify-between items-end shrink-0">
-        <div>
-          <h1 className="text-[28px] font-light tracking-tight text-white mb-2 flex items-center gap-3">
+      <PageHeader 
+        overline="INVESTIGATION & FORENSICS // ATTACK RECONSTRUCTION"
+        title={
+          <>
             <Network className="text-primary" size={28} />
             Global Attack Reconstruction
-          </h1>
-          <p className="text-[14px] text-muted font-light">
-            Real-time kill-chain visualization for active high-priority incidents.
-          </p>
-        </div>
-        <div className="flex items-center gap-4">
-          <div className="text-right">
-            <div className="text-[11px] text-muted uppercase tracking-widest mb-1">Targeting Case</div>
-            <div className="text-[14px] font-mono text-white flex items-center gap-2">
-              {criticalCase.id} <Badge severity={criticalCase.priority}>{criticalCase.priority}</Badge>
+          </>
+        }
+        description="Real-time kill-chain visualization for active high-priority incidents."
+        actions={
+          <>
+            <div className="text-right mr-4">
+              <div className="text-[11px] text-muted uppercase tracking-widest mb-1">Targeting Case</div>
+              <div className="text-[14px] font-mono text-white flex items-center gap-2">
+                {criticalCase.id} <Badge severity={criticalCase.priority}>{criticalCase.priority}</Badge>
+              </div>
             </div>
-          </div>
-          <button 
-            onClick={() => navigate(`/cases/${criticalCase.id}`)}
-            className="bg-white/5 hover:bg-white/10 text-white border border-white/10 px-4 py-2 rounded-lg text-[12px] transition-colors"
-          >
-            Open Investigation
-          </button>
-        </div>
-      </header>
+            <button 
+              onClick={() => navigate(`/cases/${criticalCase.id}`)}
+              className="bg-primary/20 hover:bg-primary/30 text-primary border border-primary/30 px-4 py-2 rounded-lg text-[12px] font-medium transition-colors"
+            >
+              Open Investigation
+            </button>
+          </>
+        }
+      />
 
       <GlassPanel className="flex-1 overflow-hidden relative p-8 flex items-center justify-center bg-[url('/grid-pattern.svg')] bg-center">
         {/* Full Screen Graph Render */}
