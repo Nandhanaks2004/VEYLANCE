@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+
 import { Search, Clock, ChevronDown, Filter, FileJson, AlertCircle } from 'lucide-react';
 import { GlassPanel } from '../components/common/GlassPanel';
 import { Badge } from '../components/common/Badge';
 import { PageHeader } from '../components/common/PageHeader';
 import { motion, AnimatePresence } from 'framer-motion';
+import apiClient from '../config/api';
 
 export default function DeepInvestigations() {
   const [query, setQuery] = useState('');
@@ -17,7 +18,7 @@ export default function DeepInvestigations() {
     if (e) e.preventDefault();
     setLoading(true);
     try {
-      const res = await axios.get('http://localhost:8001/api/events', {
+      const res = await apiClient.get(`/api/events`, {
         params: { query: query || undefined, time_preset: timePreset, limit: 100 }
       });
       setResults(res.data);

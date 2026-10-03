@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
-import axios from 'axios';
+
 import { GlassPanel } from '../components/common/GlassPanel';
 import { Badge } from '../components/common/Badge';
-import { ShieldAlert, RefreshCw, Crosshair, Network, Zap, Key, Terminal, Server } from 'lucide-react';
+import { ShieldAlert, Network, Zap, Key, Terminal } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { PageHeader } from '../components/common/PageHeader';
+import apiClient from '../config/api';
 
 export default function GlobalAttackChain() {
   const [loading, setLoading] = useState(true);
@@ -13,10 +14,12 @@ export default function GlobalAttackChain() {
   const [events, setEvents] = useState<any[]>([]);
   const navigate = useNavigate();
 
+  const [mitreMetadata, setMitreMetadata] = useState<Record<string, any>>({});
+
   useEffect(() => {
     const fetchTopCase = async () => {
       try {
-        const res = await axios.get('http://localhost:8001/api/cases');
+        const res = await apiClient.get(`/api/cases`);
         // Find highest priority active case
         const cases = res.data || [];
         const openCases = cases.filter((c: any) => c.status === 'INVESTIGATING');
@@ -27,8 +30,17 @@ export default function GlobalAttackChain() {
         
         if (top) {
           setCriticalCase(top);
-          const evRes = await axios.get(`http://localhost:8001/api/cases/${top.id}/timeline`);
-          setEvents(evRes.data || []);
+          const evRes = await apiClient.get(`/api/cases/${top.id}/timeline`);
+          const fetchedEvents = evRes.data || [];
+          setEvents(fetchedEvents);
+
+          // Batch fetch MITRE metadata
+          const mitreIds = fetchedEvents.map((ev: any) => ev.mitre_technique).filter(Boolean);
+          if (mitreIds.length > 0) {
+            const { mitreApi } = await import('../services/mitreApi');
+            const mitreMap = await mitreApi.getTechniquesBatch(mitreIds);
+            setMitreMetadata(mitreMap);
+          }
         }
       } catch (err) {
         console.error(err);
@@ -68,8 +80,15 @@ export default function GlobalAttackChain() {
     }
   });
 
-  const getMitrePhase = (eventType: string) => {
-    const et = (eventType || '').toLowerCase();
+  const getMitrePhase = (ev: any) => {
+    if (ev.mitre_technique && mitreMetadata[ev.mitre_technique]) {
+      const tech = mitreMetadata[ev.mitre_technique];
+      if (tech.tactics && tech.tactics.length > 0) {
+        return tech.tactics[0].toUpperCase();
+      }
+    }
+    // Fallback if no technique provided
+    const et = (ev.event_type || '').toLowerCase();
     if (et.includes('auth_fail')) return 'CREDENTIAL ACCESS';
     if (et.includes('auth_success')) return 'INITIAL ACCESS';
     if (et.includes('powershell') || et.includes('cmd') || et.includes('process')) return 'EXECUTION';
@@ -79,20 +98,28 @@ export default function GlobalAttackChain() {
     return 'DISCOVERY';
   };
 
+  const getMitreName = (ev: any) => {
+    if (ev.mitre_technique && mitreMetadata[ev.mitre_technique]) {
+      return mitreMetadata[ev.mitre_technique].name;
+    }
+    return ev.event_type.replace(/_/g, ' ');
+  };
+
   const nodes = groupedEvents.map((ev, i) => {
     const isCritical = ev.event_type?.includes('powershell') || ev.event_type?.includes('malware') || ev.event_type?.includes('auth_fail');
     const isWarning = ev.event_type?.includes('anomaly') || ev.event_type?.includes('auth_success');
     
     return {
       id: `node-${i}`,
-      title: ev.event_type,
+      title: getMitreName(ev),
       time: ev.count > 1 ? `${ev.startTime} - ${ev.endTime}` : ev.startTime,
       host: ev.hostname,
       user: ev.username,
       cmd: ev.command_line || ev.process,
       type: isCritical ? 'malicious' : (isWarning ? 'suspicious' : 'info'),
       count: ev.count,
-      phase: getMitrePhase(ev.event_type)
+      phase: getMitrePhase(ev),
+      techniqueId: ev.mitre_technique
     };
   });
 
@@ -138,13 +165,13 @@ export default function GlobalAttackChain() {
                 ? 'border-red-500/50 bg-red-500/5 hover:border-red-500/80 hover:shadow-[0_15px_40px_rgba(239,68,68,0.2)]' :
                 node.type === 'suspicious' 
                 ? 'border-amber-500/50 bg-amber-500/5 hover:border-amber-500/80 hover:shadow-[0_15px_40px_rgba(245,158,11,0.2)]' :
-                'border-indigo-500/50 bg-indigo-500/5 hover:border-indigo-500/80 hover:shadow-[0_15px_40px_rgba(99,102,241,0.2)]';
+                'border-cyan-500/50 bg-cyan-500/5 hover:border-cyan-500/80 hover:shadow-[0_15px_40px_rgba(6,182,212,0.2)]';
                 
               const headerColorClass = node.type === 'malicious' 
                 ? 'bg-red-500/20 text-red-400' :
                 node.type === 'suspicious' 
                 ? 'bg-amber-500/20 text-amber-400' :
-                'bg-indigo-500/20 text-indigo-400';
+                'bg-cyan-500/20 text-cyan-400';
 
               return (
                 <div key={node.id} className="relative z-10 flex items-center shrink-0">
@@ -154,7 +181,7 @@ export default function GlobalAttackChain() {
                      <div className={`w-16 h-1.5 relative overflow-hidden ${
                        node.type === 'malicious' ? 'bg-gradient-to-r from-transparent to-red-500/50' : 
                        node.type === 'suspicious' ? 'bg-gradient-to-r from-transparent to-amber-500/50' : 
-                       'bg-gradient-to-r from-transparent to-indigo-500/50'
+                       'bg-gradient-to-r from-transparent to-cyan-500/50'
                      }`}>
                        <motion.div 
                          animate={{ x: ['-100%', '100%'] }} 
@@ -182,9 +209,14 @@ export default function GlobalAttackChain() {
                       <div>
                         <div className="text-[10px] text-muted font-mono mb-2">{node.time}</div>
                         <div className="flex items-start gap-2">
-                          <h4 className="text-[15px] font-bold text-white tracking-wide leading-snug">
-                            {node.title.replace(/_/g, ' ')}
-                          </h4>
+                          <div className="flex flex-col">
+                            {node.techniqueId && (
+                              <span className="text-[10px] text-cyan-400 font-mono mb-0.5">{node.techniqueId}</span>
+                            )}
+                            <h4 className="text-[15px] font-bold text-white tracking-wide leading-snug">
+                              {node.title.replace(/_/g, ' ')}
+                            </h4>
+                          </div>
                           {node.count > 1 && (
                             <span className="bg-white/10 text-white text-[10px] px-1.5 py-0.5 rounded-md font-bold shrink-0 mt-0.5">
                               x{node.count}

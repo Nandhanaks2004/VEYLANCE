@@ -1,181 +1,436 @@
 import uuid
+import re
 from datetime import datetime, timedelta
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 from sqlalchemy.orm import Session
 from sqlalchemy import and_, func, or_
 from backend.models.events import NormalizedEvent
 from backend.models.cases import Alert
+from backend.models.rules import DetectionRule
+
+def evaluate_threshold_rule(event: NormalizedEvent, rule: DetectionRule, conditions: Dict[str, Any], db: Session) -> Optional[Alert]:
+    window = conditions.get("window_seconds", 300)
+    threshold = conditions.get("threshold", 5)
+    match_fields = conditions.get("match_fields", [])
+    
+    cutoff_time = event.timestamp - timedelta(seconds=window)
+    
+    query = db.query(NormalizedEvent).filter(
+        NormalizedEvent.event_type == conditions.get("event_type", event.event_type),
+        NormalizedEvent.timestamp >= cutoff_time
+    )
+    
+    # Apply match fields dynamically
+    for field in match_fields:
+        val = getattr(event, field, None)
+        if val:
+            query = query.filter(getattr(NormalizedEvent, field) == val)
+            
+    recent_events = query.order_by(NormalizedEvent.timestamp.asc()).all()
+    
+    if len(recent_events) >= threshold:
+        # Check if alert already exists for this rule and match fields in the window
+        alert_query = db.query(Alert).filter(
+            Alert.rule_id == rule.id,
+            Alert.timestamp >= cutoff_time
+        )
+        for field in match_fields:
+            val = getattr(event, field, None)
+            if val and hasattr(Alert, field):
+                alert_query = alert_query.filter(getattr(Alert, field) == val)
+                
+        existing = alert_query.first()
+        if not existing:
+            # Generate detailed explanation based on actual evaluation data
+            group_by_str = f" for the same {conditions.get('group_by')}" if conditions.get("group_by") else ""
+            explanation = f"{len(recent_events)} {conditions.get('event_type', 'events')} within {window} seconds{group_by_str} -> threshold reached -> alert created"
+            
+            return Alert(
+                id=f"ALT-{uuid.uuid4().hex[:8].upper()}",
+                rule_id=rule.id,
+                rule_name=rule.name,
+                severity=rule.severity,
+                confidence=0.85,
+                timestamp=datetime.utcnow(),
+                first_seen=recent_events[0].timestamp,
+                last_seen=recent_events[-1].timestamp,
+                username=event.username,
+                hostname=event.hostname,
+                source_ip=event.source_ip,
+                evidence=[explanation],
+                related_events=[e.id for e in recent_events],
+                status="NEW"
+            )
+    return None
+
+def evaluate_regex_rule(event: NormalizedEvent, rule: DetectionRule, conditions: Dict[str, Any], db: Session) -> Optional[Alert]:
+    target_field = conditions.get("target_field")
+    pattern = conditions.get("regex_pattern")
+    if not target_field or not pattern: return None
+    
+    val = str(getattr(event, target_field, "")) or ""
+    if re.search(pattern, val):
+        explanation = f"field = {target_field}, pattern = {pattern}, actual = {val} -> regex matched -> alert created"
+        return Alert(
+            id=f"ALT-{uuid.uuid4().hex[:8].upper()}",
+            rule_id=rule.id,
+            rule_name=rule.name,
+            severity=rule.severity,
+            confidence=0.95,
+            timestamp=datetime.utcnow(),
+            first_seen=event.timestamp,
+            last_seen=event.timestamp,
+            username=event.username,
+            hostname=event.hostname,
+            source_ip=event.source_ip,
+            evidence=[explanation],
+            related_events=[event.id],
+            status="NEW"
+        )
+    return None
+
+def evaluate_exact_match_rule(event: NormalizedEvent, rule: DetectionRule, conditions: Dict[str, Any], db: Session) -> Optional[Alert]:
+    target_field = conditions.get("target_field")
+    match_value = conditions.get("match_value")
+    if not target_field or not match_value: return None
+    
+    val = str(getattr(event, target_field, "")) or ""
+    if val == str(match_value):
+        explanation = f"field = {target_field}, expected = {match_value}, actual = {val} -> exact match -> alert created"
+        return Alert(
+            id=f"ALT-{uuid.uuid4().hex[:8].upper()}",
+            rule_id=rule.id,
+            rule_name=rule.name,
+            severity=rule.severity,
+            confidence=0.99,
+            timestamp=datetime.utcnow(),
+            first_seen=event.timestamp,
+            last_seen=event.timestamp,
+            username=event.username,
+            hostname=event.hostname,
+            source_ip=event.source_ip,
+            evidence=[explanation],
+            related_events=[event.id],
+            status="NEW"
+        )
+    return None
+
+def evaluate_sequence_rule(event: NormalizedEvent, rule: DetectionRule, conditions: Dict[str, Any], db: Session) -> Optional[Alert]:
+    sequence = conditions.get("sequence", [])
+    window = conditions.get("window_seconds", 600)
+    match_fields = conditions.get("match_fields", ["username"])
+    
+    if len(sequence) != 2:
+        return None # Only supporting 2-step sequences for now
+        
+    step1 = sequence[0]
+    step2 = sequence[1]
+    
+    # Fast exit if event doesn't match step2
+    if event.event_type != step2.get("event_type"):
+        return None
+        
+    cutoff_time = event.timestamp - timedelta(seconds=window)
+    
+    query = db.query(NormalizedEvent).filter(
+        NormalizedEvent.event_type == step1.get("event_type"),
+        NormalizedEvent.timestamp >= cutoff_time,
+        NormalizedEvent.timestamp < event.timestamp
+    )
+    
+    for field in match_fields:
+        val = getattr(event, field, None)
+        if val:
+            query = query.filter(getattr(NormalizedEvent, field) == val)
+            
+    recent_events = query.order_by(NormalizedEvent.timestamp.asc()).all()
+    
+    if len(recent_events) >= step1.get("count", 1):
+        # We matched the sequence!
+        explanation = f"sequence = {len(recent_events)}x '{step1.get('event_type')}' followed by '{step2.get('event_type')}' within {window}s -> sequence matched -> alert created"
+        return Alert(
+            id=f"ALT-{uuid.uuid4().hex[:8].upper()}",
+            rule_id=rule.id,
+            rule_name=rule.name,
+            severity=rule.severity,
+            confidence=0.95,
+            timestamp=datetime.utcnow(),
+            first_seen=recent_events[0].timestamp,
+            last_seen=event.timestamp,
+            username=event.username,
+            hostname=event.hostname,
+            source_ip=event.source_ip,
+            evidence=[explanation],
+            related_events=[e.id for e in recent_events] + [event.id],
+            status="NEW"
+        )
+    return None
+
+def evaluate_impossible_travel(event: NormalizedEvent, rule: DetectionRule, conditions: Dict[str, Any], db: Session) -> Optional[Alert]:
+    expected_event_type = conditions.get("event_type", "vpn_session")
+    if event.event_type != expected_event_type or not event.username:
+        return None
+        
+    window = conditions.get("window_seconds", 86400)
+    cutoff_time = event.timestamp - timedelta(seconds=window)
+    
+    prev_session = db.query(NormalizedEvent).filter(
+        and_(
+            NormalizedEvent.event_type == expected_event_type,
+            NormalizedEvent.username == event.username,
+            NormalizedEvent.timestamp >= cutoff_time,
+            NormalizedEvent.timestamp < event.timestamp,
+            NormalizedEvent.source_ip != event.source_ip
+        )
+    ).order_by(NormalizedEvent.timestamp.desc()).first()
+    
+    if prev_session:
+        explanation = f"user = {event.username}, ip_1 = {prev_session.source_ip}, ip_2 = {event.source_ip}, window = {window}s -> impossible travel detected -> alert created"
+        return Alert(
+            id=f"ALT-{uuid.uuid4().hex[:8].upper()}",
+            rule_id=rule.id,
+            rule_name=rule.name,
+            severity=rule.severity,
+            confidence=0.90,
+            timestamp=datetime.utcnow(),
+            first_seen=prev_session.timestamp,
+            last_seen=event.timestamp,
+            username=event.username,
+            hostname=event.hostname,
+            source_ip=event.source_ip,
+            evidence=[explanation],
+            related_events=[prev_session.id, event.id],
+            status="NEW"
+        )
+    return None
+
+def evaluate_business_hours_anomaly(event: NormalizedEvent, rule: DetectionRule, conditions: Dict[str, Any], db: Session) -> Optional[Alert]:
+    expected_event_type = conditions.get("event_type", "authentication_success")
+    if event.event_type != expected_event_type:
+        return None
+        
+    start_hour = conditions.get("start_hour", 8)
+    end_hour = conditions.get("end_hour", 18)
+    
+    event_hour = event.timestamp.hour
+    
+    # Check if outside business hours
+    if event_hour < start_hour or event_hour >= end_hour:
+        explanation = f"Event '{event.event_type}' occurred at {event_hour}:00, which is outside business hours ({start_hour}:00 - {end_hour}:00) -> alert created"
+        return Alert(
+            id=f"ALT-{uuid.uuid4().hex[:8].upper()}",
+            rule_id=rule.id,
+            rule_name=rule.name,
+            severity=rule.severity,
+            confidence=0.85,
+            timestamp=datetime.utcnow(),
+            first_seen=event.timestamp,
+            last_seen=event.timestamp,
+            username=event.username,
+            hostname=event.hostname,
+            source_ip=event.source_ip,
+            evidence=[explanation],
+            related_events=[event.id],
+            status="NEW"
+        )
+    return None
 
 def run_detection_engine(event: NormalizedEvent, db: Session) -> Optional[Alert]:
-    """
-    Evaluates an incoming event against deterministic detection rules.
-    Returns an Alert if one is generated.
-    """
-    alert = None
-
-    # Check for authentication events
-    is_failed_login = event.event_id == "4625" or event.event_type in ["authentication_failure", "login_failed"]
-    is_success_login = event.event_id == "4624" or event.event_type in ["authentication_success", "login_success"]
-
-    # RULE-001: MITRE T1110 - Brute Force / Credential Access
-    if is_failed_login:
-        window_seconds = 300 # 5 minutes
-        threshold = 5
-        cutoff_time = event.timestamp - timedelta(seconds=window_seconds)
-        
-        recent_failures = db.query(NormalizedEvent).filter(
-            and_(
-                or_(NormalizedEvent.event_id == "4625", NormalizedEvent.event_type.in_(["authentication_failure", "login_failed"])),
-                or_(NormalizedEvent.source_ip == event.source_ip, NormalizedEvent.username == event.username),
-                NormalizedEvent.timestamp >= cutoff_time
-            )
-        ).order_by(NormalizedEvent.timestamp.asc()).all()
-        
-        if len(recent_failures) >= threshold:
-            existing_alert = db.query(Alert).filter(
-                and_(
-                    Alert.rule_id == "RULE-001",
-                    or_(Alert.source_ip == event.source_ip, Alert.username == event.username),
-                    Alert.timestamp >= cutoff_time
-                )
-            ).first()
-            
-            if not existing_alert:
-                alert = Alert(
-                    id=f"ALT-{uuid.uuid4().hex[:8].upper()}",
-                    rule_id="RULE-001",
-                    rule_name="MITRE T1110 - Brute Force / Credential Access",
-                    severity="HIGH",
-                    confidence=0.85,
-                    timestamp=datetime.utcnow(),
-                    first_seen=recent_failures[0].timestamp,
-                    last_seen=recent_failures[-1].timestamp,
-                    username=event.username,
-                    hostname=event.hostname,
-                    source_ip=event.source_ip,
-                    evidence=[f"{len(recent_failures)} failed logins from {event.source_ip} for user {event.username} within 5 minutes"],
-                    related_events=[e.id for e in recent_failures],
-                    status="NEW"
-                )
-
-    # RULE-002: Account Compromise - Successful Login After Brute Force
-    elif is_success_login:
-        window_seconds = 600 # 10 minutes
-        cutoff_time = event.timestamp - timedelta(seconds=window_seconds)
-        
-        recent_failures = db.query(NormalizedEvent).filter(
-            and_(
-                or_(NormalizedEvent.event_id == "4625", NormalizedEvent.event_type.in_(["authentication_failure", "login_failed"])),
-                NormalizedEvent.username == event.username,
-                NormalizedEvent.timestamp >= cutoff_time
-            )
-        ).order_by(NormalizedEvent.timestamp.asc()).all()
-        
-        if len(recent_failures) >= 5:
-            alert = Alert(
-                id=f"ALT-{uuid.uuid4().hex[:8].upper()}",
-                rule_id="RULE-002",
-                rule_name="Account Compromise - Successful Login After Brute Force",
-                severity="CRITICAL",
-                confidence=0.95,
-                timestamp=datetime.utcnow(),
-                first_seen=recent_failures[0].timestamp,
-                last_seen=event.timestamp,
-                username=event.username,
-                hostname=event.hostname,
-                source_ip=event.source_ip,
-                evidence=[f"Multiple ({len(recent_failures)}) failed logins followed by successful login from {event.source_ip} for user {event.username}"],
-                related_events=[e.id for e in recent_failures] + [event.id],
-                status="NEW"
-            )
-
-    # Process and Command Line Analysis
-    cmd = str(event.command_line or "").lower()
-    proc = str(event.process or "").lower()
+    rules = db.query(DetectionRule).filter(DetectionRule.enabled == True).all()
     
-    is_powershell = "powershell.exe" in proc or "pwsh.exe" in proc
-
-    # RULE-003: MITRE T1059.001 - Suspicious PowerShell Execution
-    if not alert and is_powershell:
-        suspicious_flags = ["-enc", "-nop", "-w hidden", "downloadstring", "iex", "encodedcommand"]
-        if any(flag in cmd for flag in suspicious_flags):
-            alert = Alert(
-                id=f"ALT-{uuid.uuid4().hex[:8].upper()}",
-                rule_id="RULE-003",
-                rule_name="MITRE T1059.001 - Suspicious PowerShell Execution",
-                severity="HIGH",
-                confidence=0.95,
-                timestamp=datetime.utcnow(),
-                first_seen=event.timestamp,
-                last_seen=event.timestamp,
-                username=event.username,
-                hostname=event.hostname,
-                source_ip=event.source_ip,
-                evidence=[f"Suspicious PowerShell execution detected: {event.command_line}"],
-                related_events=[event.id],
-                status="NEW"
-            )
-
-    # RULE-004: MITRE T1071 - Malicious Outbound C2 Connection
-    if not alert and (event.event_id == "3" or event.event_type == "network_connection"):
-        dest_ip = str(event.destination_ip or "")
-        malicious_ips = ["185.110.22.14", "192.168.1.105"] # 192.168.1.105 acting as test IOC
-        if dest_ip in malicious_ips:
-            alert = Alert(
-                id=f"ALT-{uuid.uuid4().hex[:8].upper()}",
-                rule_id="RULE-004",
-                rule_name="MITRE T1071 - Malicious Outbound C2 Connection",
-                severity="HIGH",
-                confidence=0.99,
-                timestamp=datetime.utcnow(),
-                first_seen=event.timestamp,
-                last_seen=event.timestamp,
-                username=event.username,
-                hostname=event.hostname,
-                source_ip=event.source_ip,
-                evidence=[f"Outbound network connection to known malicious C2 IP: {dest_ip}"],
-                related_events=[event.id],
-                status="NEW"
-            )
-
-    # RULE-005: Impossible Travel (VPN)
-    if not alert and event.event_type == "vpn_session" and event.username:
-        window_hours = 24
-        cutoff_time = event.timestamp - timedelta(hours=window_hours)
+    for rule in rules:
+        cond = rule.conditions
+        if not isinstance(cond, dict):
+            continue
+            
+        rule_type = cond.get("type")
         
-        # Check previous VPN sessions for this user
-        prev_session = db.query(NormalizedEvent).filter(
-            and_(
-                NormalizedEvent.event_type == "vpn_session",
-                NormalizedEvent.username == event.username,
-                NormalizedEvent.timestamp >= cutoff_time,
-                NormalizedEvent.timestamp < event.timestamp,
-                NormalizedEvent.source_ip != event.source_ip
-            )
-        ).order_by(NormalizedEvent.timestamp.desc()).first()
-        
-        if prev_session:
-            # Simplistic check: if source_ips differ within 24 hours, flag it
-            # In production, this would do a GeoIP lookup and distance calculation
-            alert = Alert(
-                id=f"ALT-{uuid.uuid4().hex[:8].upper()}",
-                rule_id="RULE-005",
-                rule_name="Impossible Travel (VPN Anomaly)",
-                severity="CRITICAL",
-                confidence=0.90,
-                timestamp=datetime.utcnow(),
-                first_seen=prev_session.timestamp,
-                last_seen=event.timestamp,
-                username=event.username,
-                hostname=event.hostname,
-                source_ip=event.source_ip,
-                evidence=[f"User {event.username} connected from {event.source_ip} shortly after connecting from {prev_session.source_ip}"],
-                related_events=[prev_session.id, event.id],
-                status="NEW"
-            )
+        # Fast filter
+        if cond.get("event_type") and cond.get("event_type") != event.event_type:
+            continue
+            
+        alert = None
+        if rule_type == "threshold":
+            alert = evaluate_threshold_rule(event, rule, cond, db)
+        elif rule_type == "regex":
+            alert = evaluate_regex_rule(event, rule, cond, db)
+        elif rule_type == "exact_match":
+            alert = evaluate_exact_match_rule(event, rule, cond, db)
+        elif rule_type == "sequence":
+            alert = evaluate_sequence_rule(event, rule, cond, db)
+        elif rule_type == "impossible_travel":
+            alert = evaluate_impossible_travel(event, rule, cond, db)
+        elif rule_type == "business_hours_anomaly":
+            alert = evaluate_business_hours_anomaly(event, rule, cond, db)
+            
+        if alert:
+            db.add(alert)
+            db.commit()
+            return alert
+            
+    return None
 
+
+class MockQuery:
+    def __init__(self, items):
+        self.items = items
+    def filter(self, *args, **kwargs):
+        return self
+    def order_by(self, *args, **kwargs):
+        return self
+    def all(self):
+        return self.items
+    def first(self):
+        return self.items[0] if self.items else None
+
+class MockDB:
+    def __init__(self, items):
+        self.items = items
+    def query(self, model):
+        if model.__name__ == 'Alert':
+            return MockQuery([]) # No previous alerts
+        return MockQuery(self.items)
+
+def test_rule_on_event(event_data: dict, rule_data: dict) -> dict:
+    from backend.models.events import NormalizedEvent
+    from backend.models.rules import DetectionRule
+    
+    # Initialize response format
+    result = {
+        "rule_id": rule_data.get("id", "TEST-RULE"),
+        "rule_name": rule_data.get("name", "Test Rule"),
+        "rule_type": rule_data.get("conditions", {}).get("type", "unknown"),
+        "matched": False,
+        "evaluated_conditions": rule_data.get("conditions", {}),
+        "actual_values": {},
+        "expected_values": {},
+        "explanation": "",
+        "sample_event": event_data,
+        "alert_preview": None
+    }
+    
+    # Build models
+    event = NormalizedEvent(**event_data)
+    if not event.timestamp:
+        event.timestamp = datetime.utcnow()
+    if not event.id:
+        event.id = "EVT-TEST"
+        
+    rule = DetectionRule(**rule_data)
+    cond = rule.conditions
+    rule_type = cond.get("type")
+    
+    # Evaluate basic requirements first for NO MATCH explanation
+    expected_type = cond.get("event_type")
+    if expected_type and expected_type != event.event_type:
+        if rule_type != "sequence":
+            result["explanation"] = f"Event type '{event.event_type}' does not match expected '{expected_type}'"
+            result["expected_values"] = {"event_type": expected_type}
+            result["actual_values"] = {"event_type": event.event_type}
+            return result
+
+    # Evaluate NO MATCH logic manually first to generate exact explanations
+    if rule_type == "regex":
+        tf = cond.get("target_field")
+        pat = cond.get("regex_pattern")
+        val = str(getattr(event, tf, ""))
+        result["expected_values"] = {tf: pat}
+        result["actual_values"] = {tf: val}
+        if not (pat and re.search(pat, val)):
+            result["explanation"] = f"Regex failed to match field '{tf}' with value '{val}'"
+            return result
+            
+    elif rule_type == "exact_match":
+        tf = cond.get("target_field")
+        mv = cond.get("match_value")
+        val = str(getattr(event, tf, ""))
+        result["expected_values"] = {tf: mv}
+        result["actual_values"] = {tf: val}
+        if val != str(mv):
+            result["explanation"] = f"Failed exact match on field '{tf}'. Expected '{mv}', got '{val}'"
+            return result
+            
+    elif rule_type == "impossible_travel":
+        if event.event_type != "vpn_session" or not event.username:
+            result["explanation"] = "Impossible travel requires event_type 'vpn_session' and a valid username."
+            result["expected_values"] = {"event_type": "vpn_session", "username": "*"}
+            result["actual_values"] = {"event_type": event.event_type, "username": event.username}
+            return result
+            
+    elif rule_type == "sequence":
+        seq = cond.get("sequence", [])
+        if len(seq) == 2:
+            step2 = seq[1]
+            if event.event_type != step2.get("event_type"):
+                result["explanation"] = f"Event type '{event.event_type}' does not match sequence trigger (step 2) expected '{step2.get('event_type')}'"
+                result["expected_values"] = {"event_type": step2.get("event_type")}
+                result["actual_values"] = {"event_type": event.event_type}
+                return result
+
+    # Set up Mock DB to force a MATCH via canonical functions
+    mock_events = []
+    if rule_type == "threshold":
+        thresh = cond.get("threshold", 5)
+        # Create identical mock events
+        mock_events = [event] * thresh
+    elif rule_type == "sequence":
+        # Create mock step 1 event
+        seq = cond.get("sequence", [])
+        if len(seq) == 2:
+            step1 = seq[0]
+            mock_evt = NormalizedEvent(**event_data)
+            mock_evt.event_type = step1.get("event_type")
+            mock_evt.timestamp = event.timestamp - timedelta(minutes=1)
+            mock_events = [mock_evt] * step1.get("count", 1)
+    elif rule_type == "impossible_travel":
+        mock_evt = NormalizedEvent(**event_data)
+        mock_evt.source_ip = "1.2.3.4" # different IP
+        mock_evt.timestamp = event.timestamp - timedelta(hours=1)
+        mock_events = [mock_evt]
+        
+    db = MockDB(mock_events)
+    
+    # Run canonical function!
+    alert = None
+    if rule_type == "threshold":
+        alert = evaluate_threshold_rule(event, rule, cond, db)
+    elif rule_type == "regex":
+        alert = evaluate_regex_rule(event, rule, cond, db)
+    elif rule_type == "exact_match":
+        alert = evaluate_exact_match_rule(event, rule, cond, db)
+    elif rule_type == "sequence":
+        alert = evaluate_sequence_rule(event, rule, cond, db)
+    elif rule_type == "impossible_travel":
+        alert = evaluate_impossible_travel(event, rule, cond, db)
+        
     if alert:
-        db.add(alert)
-        db.commit()
+        result["matched"] = True
+        result["explanation"] = alert.evidence[0] if alert.evidence else "Conditions matched."
+        
+        # Build alert preview
+        alert_dict = {
+            "id": alert.id,
+            "rule_id": alert.rule_id,
+            "rule_name": alert.rule_name,
+            "severity": alert.severity,
+            "confidence": alert.confidence,
+            "timestamp": alert.timestamp.isoformat() if hasattr(alert.timestamp, 'isoformat') else alert.timestamp,
+            "username": alert.username,
+            "hostname": alert.hostname,
+            "source_ip": alert.source_ip,
+            "evidence": alert.evidence,
+            "status": "NEW"
+        }
+        result["alert_preview"] = alert_dict
+        
+        # Populate actual values for successful match
+        if rule_type == "threshold":
+            for f in cond.get("match_fields", []):
+                result["actual_values"][f] = getattr(event, f, None)
+                result["expected_values"][f] = "Matching group"
+        elif rule_type == "sequence":
+            for f in cond.get("match_fields", []):
+                result["actual_values"][f] = getattr(event, f, None)
+                result["expected_values"][f] = "Matching group"
                 
-    return alert
+    return result

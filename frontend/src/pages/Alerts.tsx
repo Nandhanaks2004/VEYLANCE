@@ -2,10 +2,12 @@ import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ShieldAlert, ArrowRight, Filter, X } from 'lucide-react';
-import axios from 'axios';
+
 import { GlassPanel } from '../components/common/GlassPanel';
 import { Badge } from '../components/common/Badge';
 import { PageHeader } from '../components/common/PageHeader';
+import { WS_BASE_URL } from '../config/api';
+import apiClient from '../config/api';
 
 const SEVERITY_OPTIONS = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
 const STATUS_OPTIONS = ['NEW', 'ACKNOWLEDGED', 'INVESTIGATING', 'ESCALATED', 'RESOLVED', 'FALSE_POSITIVE'];
@@ -17,6 +19,7 @@ export default function Alerts() {
   const [loading, setLoading] = useState(true);
   const [filterSeverity, setFilterSeverity] = useState(searchParams.get('severity') || '');
   const [filterStatus, setFilterStatus] = useState(searchParams.get('status') || '');
+  const [filterRuleId, setFilterRuleId] = useState(searchParams.get('rule_id') || '');
 
   const fetchAlerts = async () => {
     try {
@@ -24,7 +27,8 @@ export default function Alerts() {
       params.set('limit', '200');
       if (filterSeverity) params.set('severity', filterSeverity);
       if (filterStatus) params.set('status', filterStatus);
-      const res = await axios.get(`http://localhost:8001/api/alerts?${params.toString()}`);
+      if (filterRuleId) params.set('rule_id', filterRuleId);
+      const res = await apiClient.get(`/api/alerts?${params.toString()}`);
       setAlerts(Array.isArray(res.data) ? res.data : res.data?.alerts || []);
     } catch (error) {
       console.error("Error fetching alerts", error);
@@ -36,11 +40,11 @@ export default function Alerts() {
 
   useEffect(() => {
     fetchAlerts();
-  }, [filterSeverity, filterStatus]);
+  }, [filterSeverity, filterStatus, filterRuleId]);
 
   const updateAlertStatus = async (alertId: string, newStatus: string) => {
     try {
-      await axios.put(`http://localhost:8001/api/alerts/${alertId}/status`, { status: newStatus });
+      await apiClient.put(`/api/alerts/${alertId}/status`, { status: newStatus });
       setAlerts(prev => prev.map(a => a.id === alertId ? { ...a, status: newStatus } : a));
     } catch (error) {
       console.error("Failed to update status", error);
@@ -50,7 +54,7 @@ export default function Alerts() {
   const escalateAlert = async (alertId: string) => {
     try {
       const alertToEscalate = alerts.find(a => a.id === alertId);
-      const res = await axios.post(`http://localhost:8001/api/cases`, {
+      const res = await apiClient.post(`/api/cases`, {
         title: `Incident: ${alertToEscalate?.rule_name || alertId}`,
         priority: alertToEscalate?.severity || "HIGH",
         status: "INVESTIGATING",
@@ -65,7 +69,7 @@ export default function Alerts() {
   };
 
   useEffect(() => {
-    const ws = new WebSocket('ws://localhost:8001/ws');
+    const ws = new WebSocket(`${WS_BASE_URL}/ws`);
     ws.onmessage = (event) => {
       const message = JSON.parse(event.data);
       if (message.type === 'new_alert') {
@@ -81,17 +85,20 @@ export default function Alerts() {
   useEffect(() => {
     const sev = searchParams.get('severity');
     const stat = searchParams.get('status');
+    const ruleId = searchParams.get('rule_id');
     if (sev) setFilterSeverity(sev);
     if (stat) setFilterStatus(stat);
+    if (ruleId) setFilterRuleId(ruleId);
   }, [searchParams]);
 
   const clearFilters = () => {
     setFilterSeverity('');
     setFilterStatus('');
+    setFilterRuleId('');
     setSearchParams({});
   };
 
-  const hasFilters = filterSeverity || filterStatus;
+  const hasFilters = filterSeverity || filterStatus || filterRuleId;
 
   return (
     <div className="space-y-8 pb-12 max-w-[1400px] animate-in fade-in duration-500">
@@ -100,6 +107,27 @@ export default function Alerts() {
         title="Alert Triage"
         description="Review, triage, and escalate security alerts."
       />
+
+      {/* Rule Filter Banner */}
+      {filterRuleId && (
+        <motion.div
+          initial={{ opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="glass-panel p-4 flex items-center justify-between"
+        >
+          <div className="flex items-center gap-3">
+            <ShieldAlert size={16} className="text-primary" />
+            <span className="text-[12px] text-muted uppercase tracking-wider font-medium">Filtered by</span>
+            <span className="text-[13px] text-white font-medium font-mono">{filterRuleId}</span>
+          </div>
+          <button
+            onClick={() => { setFilterRuleId(''); setSearchParams(prev => { prev.delete('rule_id'); return prev; }); }}
+            className="text-[11px] text-muted hover:text-white flex items-center gap-1 transition-colors px-3 py-1.5 rounded-lg hover:bg-white/5"
+          >
+            <X size={12} /> Clear Filter
+          </button>
+        </motion.div>
+      )}
 
       {/* Filters */}
       <div className="flex items-center gap-3 flex-wrap">
@@ -152,14 +180,14 @@ export default function Alerts() {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-white/5 text-[10px] text-muted uppercase tracking-widest bg-black/20">
-                  <th className="px-6 py-5 font-medium">Severity</th>
-                  <th className="px-6 py-5 font-medium">Alert ID</th>
-                  <th className="px-6 py-5 font-medium">Rule</th>
-                  <th className="px-6 py-5 font-medium">Target</th>
-                  <th className="px-6 py-5 font-medium">Status</th>
-                  <th className="px-6 py-5 font-medium">Time</th>
-                  <th className="px-6 py-5 font-medium text-right">Actions</th>
+                <tr className="border-b border-white/10 text-[10px] text-cyan-400/80 uppercase tracking-widest bg-black/40 backdrop-blur-md sticky top-0 z-10">
+                  <th className="px-6 py-4 font-semibold">Severity</th>
+                  <th className="px-6 py-4 font-semibold">Alert ID</th>
+                  <th className="px-6 py-4 font-semibold">Rule</th>
+                  <th className="px-6 py-4 font-semibold">Target</th>
+                  <th className="px-6 py-4 font-semibold">Status</th>
+                  <th className="px-6 py-4 font-semibold">Time</th>
+                  <th className="px-6 py-4 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.02]">

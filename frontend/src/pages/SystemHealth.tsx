@@ -1,45 +1,64 @@
 import { useState, useEffect } from 'react';
+import { PageHeader } from '../components/common/PageHeader';
 import { GlassPanel } from '../components/common/GlassPanel';
-import { Activity, Server, Database, Wifi, Cpu, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { Activity, Server, Database, Wifi, Cpu, CheckCircle2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 export default function SystemHealth() {
   const [metrics, setMetrics] = useState({
-    apiLatency: 42,
-    ingestRate: 15,
-    dbRows: 24509,
-    wsClients: 3,
-    cpuUsage: 14,
-    memUsage: 45
+    apiLatency: 0,
+    ingestRate: 0,
+    dbRows: 0,
+    wsClients: 0,
+    agentRunning: false,
+    dbSizeBytes: 0
   });
 
-  // Simulate live metric updates
+
   useEffect(() => {
-    const interval = setInterval(() => {
-      setMetrics(prev => ({
-        ...prev,
-        apiLatency: 35 + Math.floor(Math.random() * 20),
-        ingestRate: 10 + Math.floor(Math.random() * 10),
-        cpuUsage: 12 + Math.floor(Math.random() * 8),
-      }));
-    }, 3000);
+    const fetchHealth = async () => {
+      try {
+        const res = await fetch('/api/health');
+        if (res.ok) {
+          const data = await res.json();
+          if (data.metrics) {
+            setMetrics({
+              apiLatency: data.metrics.apiLatency || 0,
+              ingestRate: data.metrics.recentEvents || 0, // Using 5m window events
+              dbRows: data.metrics.dbRows || 0,
+              wsClients: data.metrics.wsClients || 0,
+              agentRunning: data.metrics.agentRunning || false,
+              dbSizeBytes: data.metrics.dbSizeBytes || 0
+            });
+          }
+        }
+      } catch (err) {
+        console.error('Failed to fetch health metrics', err);
+      } finally {
+
+      }
+    };
+    
+    fetchHealth();
+    const interval = setInterval(fetchHealth, 5000);
     return () => clearInterval(interval);
   }, []);
 
   const components = [
     { name: 'Core API Gateway', status: 'healthy', ping: metrics.apiLatency, icon: <Server size={18}/> },
-    { name: 'Telemetry Ingestion Engine', status: 'healthy', ping: 12, icon: <Activity size={18}/> },
-    { name: 'Real-time WebSocket Bus', status: 'healthy', ping: 5, icon: <Wifi size={18}/> },
-    { name: 'Detection & Correlation Engine', status: 'healthy', ping: 89, icon: <Cpu size={18}/> },
-    { name: 'Primary Events Database', status: 'healthy', ping: 15, icon: <Database size={18}/> }
+    { name: 'Telemetry Ingestion Engine', status: 'healthy', ping: metrics.apiLatency, icon: <Activity size={18}/> },
+    { name: 'Real-time WebSocket Bus', status: 'healthy', ping: metrics.wsClients > 0 ? 5 : 0, icon: <Wifi size={18}/> },
+    { name: 'Primary Events Database', status: 'healthy', ping: metrics.apiLatency, icon: <Database size={18}/> },
+    { name: 'Windows Telemetry Agent', status: metrics.agentRunning ? 'healthy' : 'offline', ping: metrics.agentRunning ? metrics.apiLatency : 0, icon: <Cpu size={18}/> }
   ];
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 max-w-[1200px] mx-auto">
-      <header className="mb-4">
-        <h1 className="text-[28px] font-light tracking-tight text-white mb-2">System Platform Health</h1>
-        <p className="text-[14px] text-muted font-light">Real-time infrastructure telemetry and service status.</p>
-      </header>
+      <PageHeader
+        overline="SYSTEM / HEALTH"
+        title="System Platform Health"
+        description="Real-time platform infrastructure and service status."
+      />
 
       {/* Primary Metrics Grid */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
@@ -75,11 +94,11 @@ export default function SystemHealth() {
 
         <GlassPanel className="p-6 relative overflow-hidden group">
           <div className="absolute -right-6 -top-6 text-amber-500/5 group-hover:text-amber-500/10 transition-colors">
-            <Cpu size={100} />
+            <Database size={100} />
           </div>
-          <div className="text-[11px] text-muted tracking-widest uppercase mb-2">Compute Utilization</div>
+          <div className="text-[11px] text-muted tracking-widest uppercase mb-2">Database Size</div>
           <div className="text-3xl font-light text-amber-400 flex items-baseline gap-2">
-            {metrics.cpuUsage} <span className="text-[12px] text-amber-400/50">%</span>
+            {(metrics.dbSizeBytes / (1024 * 1024)).toFixed(1)} <span className="text-[12px] text-amber-400/50">MB</span>
           </div>
         </GlassPanel>
       </div>
@@ -108,8 +127,12 @@ export default function SystemHealth() {
                 </div>
               </div>
               
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] font-medium uppercase tracking-widest">
-                <CheckCircle2 size={14} /> Operational
+              <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full border text-[11px] font-medium uppercase tracking-widest ${
+                comp.status === 'healthy' 
+                  ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' 
+                  : 'bg-critical/10 border-critical/20 text-critical'
+              }`}>
+                {comp.status === 'healthy' ? <CheckCircle2 size={14} /> : <Activity size={14} />} {comp.status}
               </div>
             </motion.div>
           ))}

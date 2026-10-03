@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import axios from 'axios';
+
 import { motion } from 'framer-motion';
 import {
-  ArrowLeft, Fingerprint, Clock, Shield, AlertTriangle,
+  ArrowLeft, Fingerprint, Shield, AlertTriangle,
   Hash, Globe, Link2, FileText, Server
 } from 'lucide-react';
+import apiClient from '../config/api';
 
 const TYPE_ICONS: Record<string, any> = {
   ip: Server,
@@ -50,8 +51,8 @@ export default function IOCDetail() {
     const fetchIOC = async () => {
       try {
         const [iocRes, alertsRes] = await Promise.all([
-          axios.get(`http://localhost:8001/api/iocs?limit=500`),
-          axios.get(`http://localhost:8001/api/alerts?limit=500`),
+          apiClient.get(`/api/iocs?limit=500`),
+          apiClient.get(`/api/alerts?limit=500`),
         ]);
 
         const found = iocRes.data.find((i: any) => i.id === id);
@@ -71,7 +72,7 @@ export default function IOCDetail() {
 
         if (found.related_events?.length) {
           try {
-            const eventsRes = await axios.get(`http://localhost:8001/api/events?limit=500`);
+            const eventsRes = await apiClient.get(`/api/events?limit=500`);
             const matchedEvents = eventsRes.data.filter((ev: any) =>
               found.related_events.includes(ev.id)
             );
@@ -82,7 +83,7 @@ export default function IOCDetail() {
         }
 
         try {
-          const tiRes = await axios.get(`http://localhost:8001/api/threat-intelligence/${found.ioc_value}`);
+          const tiRes = await apiClient.get(`/api/iocs/ti/${found.ioc_value}`);
           setTi(tiRes.data);
         } catch {
           setTi(null);

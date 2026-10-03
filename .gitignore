@@ -1,0 +1,100 @@
+# ============================================================
+# VEYLANCE — repository hygiene
+# Local-only artifacts must never be committed.
+# ============================================================
+
+# ---- Secrets / environment ----
+.env
+.env.*
+!.env.example
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+
+# ---- Databases / runtime data / backups ----
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.backup
+*.bak
+*.bak_*
+
+# ---- Logs ----
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# ---- Node / frontend build output ----
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# ---- IDE / editor ----
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# ---- Large third-party dataset (MITRE ATT&CK STIX) ----
+# Obtained from https://github.com/mitre-attack/attack-stix-data
+# See README "MITRE ATT&CK dataset". Local copy is kept on disk.
+/backend/data/mitre/
+
+# ---- Development-only helper scripts (kept locally, never released) ----
+/add_rules.py
+/apply_portal.py
+/build_docs.py
+/build_final_pdf.py
+/build_pdf.py
+/capture.py
+/capture_workflow.py
+/e2e_browser_test.py
+/fix.py
+/fix_case.py
+/fix_ti.py
+/fix_timeline.py
+/inject.py
+/patch.py
+/patch_app.py
+/patch_builder.py
+/patch_cases.py
+/patch_collector.py
+/patch_datasources.py
+/patch_detection_rules.py
+/patch_frontend.py
+/patch_live_events.py
+/register_search.py
+/replace_lines.py
+/replace_search.py
+/restore_detection_rules.py
+/restore_logic.py
+/update_key.py
+/update_ti.py
+/test_event.py
+/test_playwright.py
+/test_report.py
+/reconstructed_DetectionRules.tsx
+/temp_*.txt
+/transcript_writes.jsonl
+/test_logs.json
+/frontend/refactor.py
+/frontend/remove_unused.py
+/frontend/lint_output.txt

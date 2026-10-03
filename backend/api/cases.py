@@ -1,4 +1,5 @@
 import uuid
+import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from typing import List
@@ -82,3 +83,43 @@ def update_case_status(case_id: str, status: str = Body(..., embed=True), db: Se
     db.commit()
     db.refresh(case)
     return {"message": "Status updated", "case": CaseSchema.model_validate(case).model_dump(mode="json")}
+
+
+class UpdateCaseRequest(BaseModel):
+    classification_type: Optional[str] = None
+    classification_category: Optional[str] = None
+    determination: Optional[str] = None
+    security_impact: Optional[str] = None
+    operational_impact: Optional[str] = None
+    data_impact: Optional[str] = None
+    containment_state: Optional[str] = None
+    eradication_state: Optional[str] = None
+    recovery_state: Optional[str] = None
+    containment_actions: Optional[list] = None
+    eradication_actions: Optional[list] = None
+    recovery_actions: Optional[list] = None
+    response_plan: Optional[list] = None
+    root_cause: Optional[str] = None
+    root_cause_explanation: Optional[str] = None
+    closure_reason: Optional[str] = None
+    recommendations: Optional[list] = None
+    lessons_learned: Optional[list] = None
+    pending_actions: Optional[list] = None
+    status: Optional[str] = None
+
+@router.put("/{case_id}")
+def update_case(case_id: str, req: UpdateCaseRequest, db: Session = Depends(get_db)):
+    case = db.query(cases.Case).filter(cases.Case.id == case_id).first()
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+        
+    for k, v in req.dict(exclude_unset=True).items():
+        setattr(case, k, v)
+        
+    if req.status == "CLOSED" or case.status == "CLOSED":
+        if not getattr(case, "closure_timestamp", None):
+            case.closure_timestamp = datetime.datetime.utcnow()
+        
+    db.commit()
+    db.refresh(case)
+    return case

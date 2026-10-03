@@ -49,8 +49,8 @@ const SliceStack: React.FC = () => {
 export const VolumetricLogo: React.FC = () => {
   return (
     <div className="relative w-11 h-11 flex items-center justify-center pointer-events-none select-none">
-      {/* Soft optical background glow matching the cyan/violet scheme */}
-      <div className="absolute inset-0 bg-gradient-to-tr from-cyan-500/20 to-indigo-500/20 rounded-full blur-md" />
+      {/* Soft optical background glow matching the cyan/blue scheme */}
+      <div className="absolute inset-0 bg-gradient-to-tr from-cyan-500/20 to-blue-500/20 rounded-full blur-md" />
 
       {/* Transparent WebGL Canvas */}
       <Canvas 

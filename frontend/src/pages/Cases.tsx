@@ -2,10 +2,12 @@ import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { Briefcase, ArrowRight } from 'lucide-react';
-import axios from 'axios';
+
 import { GlassPanel } from '../components/common/GlassPanel';
+import { Badge } from '../components/common/Badge';
 
 import { PageHeader } from '../components/common/PageHeader';
+import apiClient from '../config/api';
 
 export default function Cases() {
   const [cases, setCases] = useState<any[]>([]);
@@ -14,7 +16,7 @@ export default function Cases() {
   useEffect(() => {
     const fetchCases = async () => {
       try {
-        const res = await axios.get('http://localhost:8001/api/cases');
+        const res = await apiClient.get(`/api/cases`);
         setCases(res.data);
       } catch (error) {
         console.error("Error fetching cases", error);
@@ -59,7 +61,7 @@ export default function Cases() {
                     <div className={`w-1.5 h-10 rounded-full transition-colors ${c.priority.toLowerCase() === 'critical' ? 'bg-critical' : c.priority.toLowerCase() === 'high' ? 'bg-high' : c.priority.toLowerCase() === 'medium' ? 'bg-medium' : 'bg-low'}`} />
                     <div>
                       <div className="flex items-center gap-3 mb-1.5">
-                        <span className={`badge-${c.priority.toLowerCase()}`}>{c.priority}</span>
+                        <Badge severity={c.priority}>{c.priority}</Badge>
                         <h3 className="text-[16px] font-medium text-white/90 group-hover:text-primary transition-colors">{c.title}</h3>
                       </div>
                       <div className="text-[13px] text-muted font-mono">{c.id}</div>

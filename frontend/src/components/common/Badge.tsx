@@ -16,11 +16,11 @@ export function Badge({ severity, children, className = '', dot = true }: BadgeP
   let dotColor = 'bg-white/30';
   
   if (normalized === 'CRITICAL' || normalized === 'OFFLINE') {
-    colorClass = 'bg-critical/10 text-critical border border-critical/20';
-    dotColor = 'bg-critical';
+    colorClass = 'bg-critical/10 text-critical border border-critical/30 shadow-[0_0_12px_rgba(225,29,72,0.3)]';
+    dotColor = 'bg-critical shadow-[0_0_8px_rgba(225,29,72,0.8)]';
   } else if (normalized === 'HIGH') {
-    colorClass = 'bg-high/10 text-high border border-high/20';
-    dotColor = 'bg-high';
+    colorClass = 'bg-high/10 text-high border border-high/30 shadow-[0_0_8px_rgba(217,119,6,0.2)]';
+    dotColor = 'bg-high shadow-[0_0_8px_rgba(217,119,6,0.8)]';
   } else if (normalized === 'MEDIUM') {
     colorClass = 'bg-medium/10 text-medium border border-medium/20';
     dotColor = 'bg-medium';

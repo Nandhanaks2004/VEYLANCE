@@ -8,29 +8,58 @@ from backend.models import events, cases
 
 router = APIRouter()
 
+import time
+import os
+from backend.realtime.websocket import manager
+
+
 @router.get("")
 def get_health(db: Session = Depends(get_db)):
-    health_status = {
-        "status": "operational",
-        "components": {
-            "api": {"status": "operational"},
-            "database": {"status": "operational"},
-            "detection_engine": {"status": "operational"},
-            "log_ingestion": {"status": "operational"},
-            "websocket": {"status": "operational"}
-        },
-        "timestamp": datetime.now(timezone.utc).isoformat()
-    }
+    start_time = time.time()
     
-    # Check DB
+    # Check DB and get latency
+    db_status = "operational"
+    db_rows = 0
+    recent_events = 0
+    recent_alerts = 0
+    db_size = 0
     try:
         from sqlalchemy import text
         db.execute(text("SELECT 1"))
-    except Exception:
-        health_status["components"]["database"]["status"] = "offline"
-        health_status["status"] = "degraded"
         
-    return health_status
+        db_rows = db.query(events.NormalizedEvent).count()
+        now = datetime.now(timezone.utc)
+        five_mins_ago = now - timedelta(minutes=5)
+        recent_events = db.query(events.NormalizedEvent).filter(events.NormalizedEvent.timestamp >= five_mins_ago).count()
+        recent_alerts = db.query(cases.Alert).filter(cases.Alert.timestamp >= five_mins_ago).count()
+        
+        if os.path.exists("backend/soc_platform.db"):
+            db_size = os.path.getsize("backend/soc_platform.db")
+    except Exception as e:
+        print(f"DB error: {e}")
+        db_status = "offline"
+        
+    latency_ms = int((time.time() - start_time) * 1000)
+    
+    return {
+        "status": "operational" if db_status == "operational" else "degraded",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "metrics": {
+            "apiLatency": latency_ms,
+            "dbRows": db_rows,
+            "recentEvents": recent_events,
+            "recentAlerts": recent_alerts,
+            "wsClients": len(manager.active_connections),
+            "agentRunning": False,
+            "dbSizeBytes": db_size
+        },
+        "components": {
+            "api": {"status": "operational"},
+            "database": {"status": db_status},
+            "agent": {"status": "offline"},
+            "websocket": {"status": "operational"}
+        }
+    }
 
 @router.get("/metrics/security-health")
 def get_security_health(range: str = "7D", db: Session = Depends(get_db)):

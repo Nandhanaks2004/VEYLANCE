@@ -11,7 +11,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({ overline, title, descrip
   return (
     <header className="mb-8 font-sans flex items-start justify-between">
       <div>
-        <h3 className="text-[10px] font-mono tracking-[0.2em] text-indigo-400 uppercase font-semibold mb-1.5">
+        <h3 className="text-[10px] font-mono tracking-[0.2em] text-cyan-400 uppercase font-semibold mb-1.5">
           {overline}
         </h3>
         <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-3">

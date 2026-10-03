@@ -1,0 +1,10 @@
+{
+  "name": "soc-platform",
+  "version": "1.0.0",
+  "description": "SOC Platform Root Launcher",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node frontend/dev-launcher.js"
+  }
+}

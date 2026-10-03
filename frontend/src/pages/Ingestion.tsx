@@ -1,9 +1,10 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
-import { Upload, FileText, CheckCircle, AlertCircle, Loader2, X, ArrowRight, Database } from 'lucide-react';
 
-const API = 'http://localhost:8001';
+import { Upload, FileText, CheckCircle, AlertCircle, Loader2, ArrowRight } from 'lucide-react';
+import apiClient from '../config/api';
+
+
 
 interface IngestionResult {
   total_records: number;
@@ -32,7 +33,7 @@ export default function Ingestion() {
 
   const fetchStats = async () => {
     try {
-      const res = await axios.get(`${API}/api/events/ingestion/stats`);
+      const res = await apiClient.get(`/api/events/ingestion/stats`);
       setStats(res.data);
     } catch (e) {
       console.error(e);
@@ -49,7 +50,7 @@ export default function Ingestion() {
       formData.append('source_type', sourceType);
     }
     try {
-      const res = await axios.post(`${API}/api/events/upload`, formData, {
+      const res = await apiClient.post(`/api/events/upload`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       const data: IngestionResult = res.data;

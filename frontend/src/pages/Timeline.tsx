@@ -1,10 +1,11 @@
 import { useState, useEffect, useMemo } from 'react';
-import axios from 'axios';
-import { useSearchParams } from 'react-router-dom';
+
+import { useSearchParams, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Clock, Loader2, AlertCircle, Search, Filter, ChevronDown, X } from 'lucide-react';
+import { Loader2, AlertCircle, Search, Filter, ChevronDown, X } from 'lucide-react';
 import { PageHeader } from '../components/common/PageHeader';
 import { GlassPanel } from '../components/common/GlassPanel';
+import apiClient from '../config/api';
 
 const EVENT_TYPES = [
   'LOGIN_SUCCESS',
@@ -76,7 +77,7 @@ export default function Timeline() {
     try {
       setLoading(true);
       setError(null);
-      const res = await axios.get('http://localhost:8001/api/events?limit=500');
+      const res = await apiClient.get(`/api/events?limit=500`);
       setEvents(res.data);
     } catch (err: any) {
       console.error('Error fetching events:', err);
@@ -97,6 +98,7 @@ export default function Timeline() {
       const q = searchQuery.toLowerCase();
       result = result.filter(
         (e) =>
+          (e.id && e.id.toLowerCase().includes(q)) ||
           (e.username && e.username.toLowerCase().includes(q)) ||
           (e.source_ip && e.source_ip.toLowerCase().includes(q)) ||
           (e.hostname && e.hostname.toLowerCase().includes(q)) ||
@@ -144,7 +146,7 @@ export default function Timeline() {
       {/* Filter Controls */}
       <GlassPanel className="p-4 flex flex-wrap items-center gap-4">
         {/* Type Filter Dropdown */}
-        <div className="relative">
+        <div className="relative z-50">
           <button
             onClick={() => setShowTypeDropdown(!showTypeDropdown)}
             className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white/[0.04] border border-white/[0.06] hover:border-white/10 transition-colors text-[12px]"
@@ -159,7 +161,7 @@ export default function Timeline() {
             />
           </button>
           {showTypeDropdown && (
-            <div className="absolute top-full left-0 mt-1 glass-panel p-2 min-w-[220px] z-50 max-h-[300px] overflow-y-auto">
+            <div className="absolute top-full left-0 mt-1 glass-panel p-2 min-w-[220px] z-50 max-h-[300px] overflow-y-auto custom-scrollbar">
               <button
                 onClick={() => handleTypeFilter('')}
                 className={`w-full text-left px-3 py-1.5 rounded-md text-[11px] transition-colors ${
@@ -322,13 +324,13 @@ export default function Timeline() {
                               {ev.username && (
                                 <span className="flex items-center gap-1.5">
                                   <span className="text-[10px] uppercase tracking-widest text-muted/40">User</span>
-                                  <span className="text-white/80 font-medium">{ev.username}</span>
+                                  <Link to={`/users/${ev.username}`} className="text-primary hover:underline font-medium">{ev.username}</Link>
                                 </span>
                               )}
                               {ev.hostname && (
                                 <span className="flex items-center gap-1.5">
                                   <span className="text-[10px] uppercase tracking-widest text-muted/40">Host</span>
-                                  <span className="font-mono text-white/70">{ev.hostname}</span>
+                                  <Link to={`/endpoints/${ev.hostname}`} className="text-primary hover:underline font-mono">{ev.hostname}</Link>
                                 </span>
                               )}
                             </div>
@@ -344,7 +346,7 @@ export default function Timeline() {
                             {ev.hostname && (
                               <div className="flex items-baseline gap-2">
                                 <span className="text-[10px] uppercase tracking-widest text-muted/40 whitespace-nowrap">Hostname</span>
-                                <span className="font-mono text-white/70">{ev.hostname}</span>
+                                <Link to={`/endpoints/${ev.hostname}`} className="text-primary hover:underline font-mono">{ev.hostname}</Link>
                               </div>
                             )}
                             {ev.process && (

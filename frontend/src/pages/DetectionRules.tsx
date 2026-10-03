@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
-import { Crosshair, Shield, AlertTriangle, Target, ExternalLink } from 'lucide-react';
-import axios from 'axios';
+import { Shield, AlertTriangle, Target, ExternalLink, Plus, X } from 'lucide-react';
+import { apiClient, WS_BASE_URL } from '../config/api';
+import { useNavigate } from 'react-router-dom';
+import { TestRuleModal } from '../components/rules/TestRuleModal';
 import { PageHeader } from '../components/common/PageHeader';
 
 interface DetectionRule {
@@ -105,19 +108,166 @@ const SEVERITY_STYLES: Record<string, { bg: string; border: string; dot: string;
   },
 };
 
+
+const renderHumanReadableLogic = (logicStr: string) => {
+  try {
+    const cond = JSON.parse(logicStr);
+
+    const LogicRow = ({ label, value }: { label: string; value: React.ReactNode }) => (
+      <div>
+        <div className="text-[10px] text-muted uppercase tracking-wider mb-1">{label}</div>
+        <div className="text-[13px] text-white/90">{value}</div>
+      </div>
+    );
+
+    if (cond.type === 'exact_match') {
+      return (
+        <div className="grid grid-cols-2 gap-4">
+          <LogicRow label="EVALUATED EVENT" value={cond.event_type} />
+          <LogicRow label="OPERATOR" value="Exact Match" />
+          <LogicRow label="TARGET FIELD" value={cond.target_field} />
+          <LogicRow label="MATCH VALUE" value={<span className="text-cyan-300">"{cond.match_value}"</span>} />
+        </div>
+      );
+    }
+    if (cond.type === 'regex') {
+      return (
+        <div className="grid grid-cols-2 gap-4">
+          <LogicRow label="EVALUATED EVENT" value={cond.event_type} />
+          <LogicRow label="OPERATOR" value="Regex Match" />
+          <LogicRow label="TARGET FIELD" value={cond.target_field} />
+          <LogicRow label="PATTERN" value={<span className="text-cyan-300 font-mono text-xs">/{cond.regex_pattern}/</span>} />
+        </div>
+      );
+    }
+    if (cond.type === 'threshold') {
+      return (
+        <div className="grid grid-cols-2 gap-4">
+          <LogicRow label="EVALUATED EVENT" value={cond.event_type} />
+          <LogicRow label="OPERATOR" value="Threshold Exceeded" />
+          <LogicRow label="THRESHOLD" value={<span className="text-cyan-300">{cond.threshold} events</span>} />
+          <LogicRow label="TIME WINDOW" value={<span className="text-cyan-300">{cond.window_seconds}s</span>} />
+        </div>
+      );
+    }
+    if (cond.type === 'sequence') {
+      return (
+        <div className="grid grid-cols-2 gap-4">
+          <LogicRow label="EVALUATED EVENT" value={cond.event_type} />
+          <LogicRow label="FOLLOWED BY" value={cond.sequence_event_type} />
+          <LogicRow label="TIME WINDOW" value={<span className="text-cyan-300">{cond.window_seconds}s</span>} />
+        </div>
+      );
+    }
+    if (cond.type === 'impossible_travel') {
+      return (
+        <div className="grid grid-cols-2 gap-4">
+          <LogicRow label="EVALUATED EVENT" value={cond.event_type || 'vpn_session'} />
+          <LogicRow label="OPERATOR" value="Geographical Anomaly" />
+          <LogicRow label="TIME WINDOW" value={<span className="text-cyan-300">{cond.window_seconds || 86400}s</span>} />
+        </div>
+      );
+    }
+    if (cond.type === 'business_hours_anomaly') {
+      return (
+        <div className="grid grid-cols-2 gap-4">
+          <LogicRow label="EVALUATED EVENT" value={cond.event_type || 'authentication_success'} />
+          <LogicRow label="OPERATOR" value="Outside Business Hours" />
+          <LogicRow label="START HOUR" value={<span className="text-cyan-300">{cond.start_hour || 8}:00</span>} />
+          <LogicRow label="END HOUR" value={<span className="text-cyan-300">{cond.end_hour || 18}:00</span>} />
+        </div>
+      );
+    }
+
+    return <div className="font-mono text-[13px] text-muted">{logicStr}</div>;
+  } catch (e) {
+    return <div className="font-mono text-[13px] text-muted">{logicStr}</div>;
+  }
+};
+
 export default function DetectionRules() {
+
+  const navigate = useNavigate();
+  const [rules, setRules] = useState<DetectionRule[]>([]);
+  const [testingRule, setTestingRule] = useState<DetectionRule | null>(null);
+
+  const fetchRules = async () => {
+    try {
+      const res = await apiClient.get('/api/rules');
+      const rulesData = res.data;
+      
+      const mitreIds = rulesData.map((r: any) => r.mitre_technique_id).filter(Boolean);
+      let mitreMap: Record<string, any> = {};
+      try {
+        const { mitreApi } = await import('../services/mitreApi');
+        mitreMap = await mitreApi.getTechniquesBatch(mitreIds);
+      } catch (e) {
+        console.error('Failed to fetch mitre techniques', e);
+      }
+
+      const formatted = rulesData.map((r: any) => {
+        const tid = r.mitre_technique_id;
+        let mName = 'Unknown Technique';
+        if (tid && mitreMap[tid]) {
+          mName = mitreMap[tid].name;
+        }
+        return {
+          rule_id: r.id,
+          name: r.name,
+          description: r.description,
+          severity: r.severity,
+          mitre_technique: tid || 'Custom',
+          mitre_name: mName,
+          detection_logic: typeof r.conditions === 'string' ? r.conditions : JSON.stringify(r.conditions),
+          enabled: r.enabled
+        };
+      });
+      setRules(formatted);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  useEffect(() => {
+    fetchRules();
+  }, []);
+
   const [alertCounts, setAlertCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [filterSeverity, setFilterSeverity] = useState('');
+  const [showBuilder, setShowBuilder] = useState(false);
+  const [newRule, setNewRule] = useState<any>({
+    name: '',
+    description: '',
+    severity: 'MEDIUM',
+    mitre_technique_id: '',
+    conditions: {
+      type: 'exact_match',
+      event_type: 'network_connection',
+      target_field: 'destination_ip',
+      match_value: ''
+    }
+  });
+
+  const handleCreateRule = async () => {
+    try {
+      await apiClient.post('/api/rules', newRule);
+      setShowBuilder(false);
+      fetchRules();
+    } catch(e) {
+      console.error(e);
+    }
+  };
+
 
   const fetchAlertCounts = async () => {
     try {
       setLoading(true);
-      const res = await axios.get('http://localhost:8001/api/alerts?limit=500');
+      const res = await apiClient.get('/api/alerts?limit=500');
       const alerts = res.data;
 
       const counts: Record<string, number> = {};
-      DETECTION_RULES.forEach(rule => { counts[rule.rule_id] = 0; });
+      rules.forEach(rule => { counts[rule.rule_id] = 0; });
 
       alerts.forEach((alert: any) => {
         if (alert.rule_id && counts[alert.rule_id] !== undefined) {
@@ -135,10 +285,10 @@ export default function DetectionRules() {
 
   useEffect(() => {
     fetchAlertCounts();
-  }, []);
+  }, [rules]);
 
   useEffect(() => {
-    const ws = new WebSocket('ws://localhost:8001/ws');
+    const ws = new WebSocket(`${WS_BASE_URL}/ws`);
     ws.onmessage = (event) => {
       const message = JSON.parse(event.data);
       if (message.type === 'new_alert' || message.type === 'alert_updated') {
@@ -148,19 +298,185 @@ export default function DetectionRules() {
     return () => ws.close();
   }, []);
 
+  const sourceRules = rules.length > 0 ? rules : DETECTION_RULES;
   const filteredRules = filterSeverity
-    ? DETECTION_RULES.filter(r => r.severity === filterSeverity)
-    : DETECTION_RULES;
+    ? sourceRules.filter(r => r.severity === filterSeverity)
+    : sourceRules;
 
   const totalMatches = Object.values(alertCounts).reduce((sum, c) => sum + c, 0);
 
   return (
     <div className="space-y-8 pb-12 max-w-[1400px] animate-in fade-in duration-500">
-      <PageHeader 
-        overline="DETECTION & TRIAGE // DETECTION LOGIC"
-        title="Detection Rules"
-        description="Active detection logic powering the SOC alert engine."
-      />
+      <div className="flex items-center justify-between">
+        <PageHeader 
+          overline="DETECTION & TRIAGE // DETECTION LOGIC"
+          title="Detection Rules"
+          description="Active detection logic powering the SOC alert engine."
+        />
+        <button
+          onClick={() => setShowBuilder(true)}
+          className="px-4 py-2 bg-primary/20 text-primary border border-primary/30 rounded flex items-center gap-2 hover:bg-primary/30 transition-colors"
+        >
+          <Plus size={16} /> New Rule
+        </button>
+      </div>
+
+
+      {/* Rule Builder Modal */}
+      {showBuilder && createPortal(
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="glass-panel max-w-2xl w-full p-6 relative max-h-[90vh] overflow-y-auto">
+            <button onClick={() => setShowBuilder(false)} className="absolute top-4 right-4 text-muted hover:text-white">
+              <X size={20} />
+            </button>
+            
+            <h2 className="text-xl font-medium text-white mb-6">Create Detection Rule</h2>
+            
+            <div className="space-y-6">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[11px] text-muted uppercase tracking-wider mb-2">Rule Name</label>
+                  <input type="text" value={newRule.name} onChange={e => setNewRule({...newRule, name: e.target.value})} className="w-full bg-black/20 border border-white/10 rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-primary/50" placeholder="e.g. Suspicious Login" />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-muted uppercase tracking-wider mb-2">Severity</label>
+                  <select value={newRule.severity} onChange={e => setNewRule({...newRule, severity: e.target.value})} className="w-full bg-black/20 border border-white/10 rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-primary/50">
+                    <option value="CRITICAL">CRITICAL</option>
+                    <option value="HIGH">HIGH</option>
+                    <option value="MEDIUM">MEDIUM</option>
+                    <option value="LOW">LOW</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] text-muted uppercase tracking-wider mb-2">Description</label>
+                <textarea value={newRule.description} onChange={e => setNewRule({...newRule, description: e.target.value})} className="w-full bg-black/20 border border-white/10 rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-primary/50" rows={2} />
+              </div>
+
+              <div className="p-4 bg-white/5 border border-white/10 rounded space-y-4">
+                <h3 className="text-[12px] font-medium text-primary uppercase tracking-wider">Conditions</h3>
+                
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[10px] text-muted uppercase tracking-wider mb-1">Rule Type</label>
+                    <select value={newRule.conditions.type} onChange={e => setNewRule({...newRule, conditions: {...newRule.conditions, type: e.target.value}})} className="w-full bg-black/40 border border-white/10 rounded px-2 py-1.5 text-xs text-white">
+                      <option value="exact_match">Exact Match</option>
+                      <option value="regex">Regex</option>
+                      <option value="threshold">Threshold (Count)</option>
+                      <option value="sequence">Sequence</option>
+                      <option value="impossible_travel">Impossible Travel (VPN Anomaly)</option>
+                      <option value="business_hours_anomaly">Business Hours Anomaly</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-muted uppercase tracking-wider mb-1">Event Type</label>
+                    <input type="text" value={newRule.conditions.event_type} onChange={e => setNewRule({...newRule, conditions: {...newRule.conditions, event_type: e.target.value}})} className="w-full bg-black/40 border border-white/10 rounded px-2 py-1.5 text-xs text-white" placeholder="e.g. auth_fail" />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[10px] text-muted uppercase tracking-wider mb-1">Target Field</label>
+                    <input type="text" value={newRule.conditions.target_field || ''} onChange={e => setNewRule({...newRule, conditions: {...newRule.conditions, target_field: e.target.value}})} className="w-full bg-black/40 border border-white/10 rounded px-2 py-1.5 text-xs text-white" placeholder="e.g. username" />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-muted uppercase tracking-wider mb-1">Match Value / Pattern</label>
+                    <input type="text" value={newRule.conditions.match_value || newRule.conditions.regex_pattern || ''} onChange={e => {
+                        const isRegex = newRule.conditions.type === 'regex';
+                        setNewRule({
+                            ...newRule, 
+                            conditions: {
+                                ...newRule.conditions, 
+                                [isRegex ? 'regex_pattern' : 'match_value']: e.target.value
+                            }
+                        })
+                    }} className="w-full bg-black/40 border border-white/10 rounded px-2 py-1.5 text-xs text-white" placeholder="Value to match" />
+                  </div>
+                </div>
+                
+                {newRule.conditions.type === 'threshold' && (
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-[10px] text-muted uppercase tracking-wider mb-1">Threshold Count</label>
+                      <input type="number" value={newRule.conditions.threshold || 5} onChange={e => setNewRule({...newRule, conditions: {...newRule.conditions, threshold: parseInt(e.target.value)}})} className="w-full bg-black/40 border border-white/10 rounded px-2 py-1.5 text-xs text-white" />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-muted uppercase tracking-wider mb-1">Window (Seconds)</label>
+                      <input type="number" value={newRule.conditions.window_seconds || 300} onChange={e => setNewRule({...newRule, conditions: {...newRule.conditions, window_seconds: parseInt(e.target.value)}})} className="w-full bg-black/40 border border-white/10 rounded px-2 py-1.5 text-xs text-white" />
+                    </div>
+                  </div>
+                )}
+
+                {newRule.conditions.type === 'sequence' && (
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-[10px] text-muted uppercase tracking-wider mb-1">Followed By Event Type</label>
+                      <input type="text" value={newRule.conditions.sequence_event_type || ''} onChange={e => setNewRule({...newRule, conditions: {...newRule.conditions, sequence_event_type: e.target.value}})} className="w-full bg-black/40 border border-white/10 rounded px-2 py-1.5 text-xs text-white" placeholder="e.g. login_success" />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-muted uppercase tracking-wider mb-1">Max Window (Seconds)</label>
+                      <input type="number" value={newRule.conditions.window_seconds || 300} onChange={e => setNewRule({...newRule, conditions: {...newRule.conditions, window_seconds: parseInt(e.target.value)}})} className="w-full bg-black/40 border border-white/10 rounded px-2 py-1.5 text-xs text-white" />
+                    </div>
+                  </div>
+                )}
+
+                {newRule.conditions.type === 'impossible_travel' && (
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-[10px] text-muted uppercase tracking-wider mb-1">Event Type</label>
+                      <input type="text" value={newRule.conditions.event_type || 'vpn_session'} onChange={e => setNewRule({...newRule, conditions: {...newRule.conditions, event_type: e.target.value}})} className="w-full bg-black/40 border border-white/10 rounded px-2 py-1.5 text-xs text-white" placeholder="e.g. vpn_session" />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-muted uppercase tracking-wider mb-1">Max Window (Seconds)</label>
+                      <input type="number" value={newRule.conditions.window_seconds || 86400} onChange={e => setNewRule({...newRule, conditions: {...newRule.conditions, window_seconds: parseInt(e.target.value)}})} className="w-full bg-black/40 border border-white/10 rounded px-2 py-1.5 text-xs text-white" />
+                    </div>
+                  </div>
+                )}
+
+                {newRule.conditions.type === 'business_hours_anomaly' && (
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-[10px] text-muted uppercase tracking-wider mb-1">Event Type</label>
+                      <input type="text" value={newRule.conditions.event_type || 'authentication_success'} onChange={e => setNewRule({...newRule, conditions: {...newRule.conditions, event_type: e.target.value}})} className="w-full bg-black/40 border border-white/10 rounded px-2 py-1.5 text-xs text-white" placeholder="e.g. authentication_success" />
+                    </div>
+                    <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-[10px] text-muted uppercase tracking-wider mb-1">Start Hour (0-23)</label>
+                          <input type="number" min="0" max="23" value={newRule.conditions.start_hour || 8} onChange={e => setNewRule({...newRule, conditions: {...newRule.conditions, start_hour: parseInt(e.target.value)}})} className="w-full bg-black/40 border border-white/10 rounded px-2 py-1.5 text-xs text-white" />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] text-muted uppercase tracking-wider mb-1">End Hour (0-23)</label>
+                          <input type="number" min="0" max="23" value={newRule.conditions.end_hour || 18} onChange={e => setNewRule({...newRule, conditions: {...newRule.conditions, end_hour: parseInt(e.target.value)}})} className="w-full bg-black/40 border border-white/10 rounded px-2 py-1.5 text-xs text-white" />
+                        </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+
+              <div className="p-4 bg-primary/5 border border-primary/20 rounded">
+                <h3 className="text-[12px] font-medium text-primary uppercase tracking-wider mb-2 flex items-center gap-2">
+                  <Shield size={14} /> Plain English Translation
+                </h3>
+                <div className="text-[13px] text-white/90 leading-relaxed">
+                  {newRule.conditions.type === 'exact_match' && `Triggers when "${newRule.conditions.target_field}" exactly matches "${newRule.conditions.match_value}".`}
+                  {newRule.conditions.type === 'regex' && `Triggers when "${newRule.conditions.target_field}" matches the regex pattern "${newRule.conditions.regex_pattern}".`}
+                  {newRule.conditions.type === 'threshold' && `Triggers when ${newRule.conditions.threshold} or more "${newRule.conditions.event_type}" events occur within ${newRule.conditions.window_seconds} seconds.`}
+                  {newRule.conditions.type === 'sequence' && `Triggers when a sequence of "${newRule.conditions.event_type}" is followed by "${newRule.conditions.sequence_event_type}" within ${newRule.conditions.window_seconds} seconds.`}
+                  {newRule.conditions.type === 'impossible_travel' && `Triggers when geographical anomalies are detected for "${newRule.conditions.event_type}" events within ${newRule.conditions.window_seconds || 86400} seconds.`}
+                  {newRule.conditions.type === 'business_hours_anomaly' && `Triggers when "${newRule.conditions.event_type || 'authentication_success'}" events occur outside of business hours (${newRule.conditions.start_hour || 8}:00 - ${newRule.conditions.end_hour || 18}:00).`}
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-3 mt-8">
+                <button onClick={() => setShowBuilder(false)} className="px-4 py-2 text-sm text-muted hover:text-white transition-colors">Cancel</button>
+                <button onClick={handleCreateRule} className="px-4 py-2 bg-primary text-black font-medium text-sm rounded hover:bg-primary/90 transition-colors">Save Rule</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      , document.body)}
 
       {/* Summary Bar */}
       <motion.div
@@ -173,8 +489,8 @@ export default function DetectionRules() {
           <div>
             <div className="text-[10px] text-muted uppercase tracking-widest font-medium mb-1">Rules Active</div>
             <div className="text-[22px] font-light text-white">
-              {DETECTION_RULES.filter(r => r.enabled).length}
-              <span className="text-[13px] text-muted ml-1">/ {DETECTION_RULES.length}</span>
+              {rules.filter(r => r.enabled).length}
+              <span className="text-[13px] text-muted ml-1">/ {rules.length}</span>
             </div>
           </div>
           <div className="w-px h-10 bg-white/8" />
@@ -192,7 +508,7 @@ export default function DetectionRules() {
           <div>
             <div className="text-[10px] text-muted uppercase tracking-widest font-medium mb-1">MITRE Techniques</div>
             <div className="text-[22px] font-light text-white">
-              {new Set(DETECTION_RULES.map(r => r.mitre_technique)).size}
+              {new Set(rules.map(r => r.mitre_technique)).size}
             </div>
           </div>
         </div>
@@ -263,6 +579,21 @@ export default function DetectionRules() {
               </p>
 
               {/* Metadata Row */}
+              {/* Detection Logic Block */}
+              <div className="mb-5 bg-black/40 border border-white/5 rounded-lg p-4">
+                <div className="text-[10px] text-muted uppercase tracking-widest font-medium mb-3 flex items-center justify-between">
+                  <span>Detection Logic</span>
+                  <button 
+                    onClick={() => setTestingRule(rule)}
+                    className="flex items-center gap-1.5 text-primary hover:text-primary/80 transition-colors"
+                  >
+                    <Target size={12} />
+                    Test Rule
+                  </button>
+                </div>
+                {renderHumanReadableLogic(rule.detection_logic)}
+              </div>
+
               <div className="flex items-center gap-4 mb-5">
                 <span className={`text-[10px] px-2.5 py-1 rounded-full border uppercase tracking-widest font-medium ${
                   rule.severity === 'CRITICAL' ? 'bg-critical/10 text-critical border-critical/20'
@@ -304,9 +635,11 @@ export default function DetectionRules() {
                   )}
                 </div>
                 <a
-                  href={`http://localhost:8001/api/alerts?rule_id=${rule.rule_id}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  href={`/alerts?rule_id=${encodeURIComponent(rule.rule_id)}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigate(`/alerts?rule_id=${encodeURIComponent(rule.rule_id)}`);
+                  }}
                   className="text-[10px] text-primary/70 hover:text-primary flex items-center gap-1 transition-colors uppercase tracking-wider font-medium"
                 >
                   View Alerts <ExternalLink size={10} />
@@ -329,25 +662,28 @@ export default function DetectionRules() {
           <h3 className="text-[15px] font-medium text-white tracking-wide">MITRE ATT&CK Coverage</h3>
         </div>
         <div className="grid grid-cols-4 gap-4">
-          {Array.from(new Set(DETECTION_RULES.map(r => r.mitre_technique))).map(technique => {
-            const rules = DETECTION_RULES.filter(r => r.mitre_technique === technique);
-            const totalCount = rules.reduce((sum, r) => sum + (alertCounts[r.rule_id] ?? 0), 0);
+          {Array.from(new Set(rules.map(r => r.mitre_technique))).map(technique => {
+            const techniqueRules = rules.filter(r => r.mitre_technique === technique);
+            const totalCount = techniqueRules.reduce((sum, r) => sum + (alertCounts[r.rule_id] ?? 0), 0);
             return (
               <div key={technique} className="glass-panel p-4">
                 <div className="text-[10px] text-muted uppercase tracking-widest font-medium mb-2">
                   {technique}
                 </div>
                 <div className="text-[13px] text-white font-medium mb-1">
-                  {rules[0].mitre_name}
+                  {techniqueRules[0].mitre_name}
                 </div>
                 <div className="text-[11px] text-muted">
-                  {rules.length} rule{rules.length > 1 ? 's' : ''} · {totalCount} match{totalCount !== 1 ? 'es' : ''}
+                  {techniqueRules.length} rule{techniqueRules.length > 1 ? 's' : ''} · {totalCount} match{totalCount !== 1 ? 'es' : ''}
                 </div>
               </div>
             );
           })}
         </div>
       </motion.div>
+      {testingRule && (
+        <TestRuleModal rule={testingRule} onClose={() => setTestingRule(null)} />
+      )}
     </div>
   );
 }

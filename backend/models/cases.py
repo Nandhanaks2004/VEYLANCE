@@ -26,6 +26,7 @@ class Alert(Base):
     status = Column(String, default="NEW", index=True)
     # NEW, ACKNOWLEDGED, INVESTIGATING, ESCALATED, RESOLVED, FALSE_POSITIVE
     assigned_analyst = Column(String, nullable=True)
+
     case_id = Column(String, ForeignKey("cases.id"), nullable=True)
     
     created_at = Column(DateTime(timezone=True), server_default=func.now())
@@ -54,6 +55,31 @@ class Case(Base):
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
     
     assigned_analyst = Column(String, nullable=True)
+    classification_type = Column(String, default="Not Yet Determined")
+    classification_category = Column(String)
+    determination = Column(String, default="Not Yet Determined")
+    security_impact = Column(String, default="Not Yet Determined")
+    operational_impact = Column(String, default="Not Yet Determined")
+    data_impact = Column(String, default="Not Yet Determined")
+    containment_state = Column(String, default="Not Yet Determined")
+    eradication_state = Column(String, default="Not Yet Determined")
+    recovery_state = Column(String, default="Not Yet Determined")
+    
+    containment_actions = Column(JSON, default=list)
+    eradication_actions = Column(JSON, default=list)
+    recovery_actions = Column(JSON, default=list)
+    
+    response_plan = Column(JSON, default=list)
+    
+    root_cause = Column(String, default="Not Yet Determined")
+    root_cause_explanation = Column(Text)
+    closure_reason = Column(String)
+    closure_timestamp = Column(DateTime(timezone=True))
+    recommendations = Column(JSON, default=list)
+    lessons_learned = Column(JSON, default=list)
+    pending_actions = Column(JSON, default=list)
+
+
     notes = Column(JSON, default=list)
     
     alerts = relationship("Alert", backref="case")

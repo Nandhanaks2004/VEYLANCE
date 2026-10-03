@@ -5,7 +5,7 @@ import random
 import uuid
 from datetime import datetime
 
-API_URL = "http://localhost:8001/api/events/ingest"
+API_URL = "http://localhost:8002/api/events/ingest"
 
 def send_event(event_data):
     try:

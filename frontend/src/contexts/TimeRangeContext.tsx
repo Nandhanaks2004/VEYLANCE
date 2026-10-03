@@ -14,7 +14,7 @@ interface TimeRangeContextType {
 const TimeRangeContext = createContext<TimeRangeContextType | undefined>(undefined);
 
 export const TimeRangeProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [timePreset, setTimePreset] = useState<TimePreset>('24h');
+  const [timePreset, setTimePreset] = useState<TimePreset>('all');
   const [startTime, setStartTime] = useState<string>('');
   const [endTime, setEndTime] = useState<string>('');
 

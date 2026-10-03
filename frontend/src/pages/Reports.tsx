@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react';
-import axios from 'axios';
+
 import { GlassPanel } from '../components/common/GlassPanel';
 import { Badge } from '../components/common/Badge';
-import { FileText, Download, Clock, ShieldAlert } from 'lucide-react';
+import { FileText, Clock, ShieldAlert } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import apiClient from '../config/api';
+import { PageHeader } from '../components/common/PageHeader';
 
 export default function Reports() {
   const [cases, setCases] = useState<any[]>([]);
@@ -13,7 +15,7 @@ export default function Reports() {
   useEffect(() => {
     const fetchCases = async () => {
       try {
-        const res = await axios.get('http://localhost:8001/api/cases');
+        const res = await apiClient.get(`/api/cases`);
         // Show all cases that might have reports (prefer contained/closed but show all for demo)
         setCases(res.data);
       } catch (err) {
@@ -27,10 +29,11 @@ export default function Reports() {
 
   return (
     <div className="space-y-6 pb-12 animate-in fade-in duration-500">
-      <header className="mb-8">
-        <h1 className="text-[28px] font-light tracking-tight text-white mb-2">Incident Reports</h1>
-        <p className="text-[14px] text-muted font-light">Library of all generated incident briefs and post-mortems.</p>
-      </header>
+      <PageHeader 
+        overline="CLOSURE & AUDIT // INCIDENT REPORTS"
+        title="Incident Reports"
+        description="Library of all generated incident briefs and post-mortems."
+      />
 
       {loading ? (
         <div className="h-40 flex items-center justify-center text-muted">Loading reports...</div>

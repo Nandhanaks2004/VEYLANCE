@@ -14,6 +14,10 @@ from backend.services.detection import run_detection_engine
 from backend.services.ioc_extractor import extract_and_enrich_iocs
 from backend.realtime.websocket import manager
 
+from fastapi import Header
+from backend.core.security import get_current_user
+from backend.models.auth import ApplicationUser
+
 router = APIRouter()
 
 @router.post("/upload")
@@ -49,7 +53,11 @@ async def upload_events_file(
         raise HTTPException(status_code=500, detail=f"Failed to process file: {str(e)}")
 
 @router.post("/ingest", response_model=NormalizedEventSchema)
-async def ingest_event(event_data: Dict[str, Any], source: str = "custom", db: Session = Depends(get_db)):
+async def ingest_event(
+    event_data: Dict[str, Any], 
+    source: str = "custom", 
+    db: Session = Depends(get_db)
+):
     """
     Ingest a single security event from a source.
     """
@@ -66,12 +74,12 @@ async def ingest_event(event_data: Dict[str, Any], source: str = "custom", db: S
         db.refresh(norm_event)
         
         # Broadcast via WebSockets
-        await manager.broadcast(json.dumps({"type": "new_event", "data": event_data}))
+        await manager.broadcast({"type": "new_event", "data": event_data})
         
         if alert:
             db.refresh(alert)
             alert_dict = AlertSchema.model_validate(alert).model_dump(mode="json")
-            await manager.broadcast(json.dumps({"type": "new_alert", "data": alert_dict}))
+            await manager.broadcast({"type": "new_alert", "data": alert_dict})
             
         return norm_event
     except Exception as e:
@@ -88,7 +96,18 @@ def get_events(
     query: Optional[str] = None,
     limit: int = 500,
     offset: int = 0,
-    db: Session = Depends(get_db)
+    event_id: Optional[str] = None,
+    event_type: Optional[str] = None,
+    user: Optional[str] = None,
+    hostname: Optional[str] = None,
+    source_ip: Optional[str] = None,
+    destination_ip: Optional[str] = None,
+    process: Optional[str] = None,
+    command_line: Optional[str] = None,
+    severity: Optional[str] = None,
+    source: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: ApplicationUser = Depends(get_current_user)
 ):
     """
     Retrieve normalized events.
@@ -98,16 +117,17 @@ def get_events(
     # Handle time presets if explicit bounds are not provided
     if time_preset and time_preset != "all" and not (start_time and end_time):
         now = datetime.utcnow()
+        q = q.join(events.RawEvent)
         if time_preset == "15m":
-            q = q.filter(events.NormalizedEvent.timestamp >= now - timedelta(minutes=15))
+            q = q.filter(events.RawEvent.ingestion_timestamp >= now - timedelta(minutes=15))
         elif time_preset == "1h":
-            q = q.filter(events.NormalizedEvent.timestamp >= now - timedelta(hours=1))
+            q = q.filter(events.RawEvent.ingestion_timestamp >= now - timedelta(hours=1))
         elif time_preset == "24h":
-            q = q.filter(events.NormalizedEvent.timestamp >= now - timedelta(hours=24))
+            q = q.filter(events.RawEvent.ingestion_timestamp >= now - timedelta(hours=24))
         elif time_preset == "7d":
-            q = q.filter(events.NormalizedEvent.timestamp >= now - timedelta(days=7))
+            q = q.filter(events.RawEvent.ingestion_timestamp >= now - timedelta(days=7))
         elif time_preset == "30d":
-            q = q.filter(events.NormalizedEvent.timestamp >= now - timedelta(days=30))
+            q = q.filter(events.RawEvent.ingestion_timestamp >= now - timedelta(days=30))
             
     # Filter by explicit event_timestamp
     if start_time:
@@ -130,6 +150,28 @@ def get_events(
             )
         )
         
+    # Structured filters
+    if event_id:
+        q = q.filter(events.NormalizedEvent.event_id == event_id)
+    if event_type:
+        q = q.filter(events.NormalizedEvent.event_type == event_type)
+    if user:
+        q = q.filter(events.NormalizedEvent.username.ilike(f"%{user}%"))
+    if hostname:
+        q = q.filter(events.NormalizedEvent.hostname.ilike(f"%{hostname}%"))
+    if source_ip:
+        q = q.filter(events.NormalizedEvent.source_ip == source_ip)
+    if destination_ip:
+        q = q.filter(events.NormalizedEvent.destination_ip == destination_ip)
+    if process:
+        q = q.filter(events.NormalizedEvent.process.ilike(f"%{process}%"))
+    if command_line:
+        q = q.filter(events.NormalizedEvent.command_line.ilike(f"%{command_line}%"))
+    if severity:
+        q = q.filter(events.NormalizedEvent.severity == severity)
+    if source:
+        q = q.filter(events.NormalizedEvent.source == source)
+        
     events_list = q.order_by(events.NormalizedEvent.timestamp.desc()).offset(offset).limit(limit).all()
     result = []
     for event in events_list:
@@ -145,4 +187,31 @@ def get_events(
             "command_line": event.command_line or event.process or "-",
             "raw_event": event.raw_event_id or ""
         })
+    return result
+
+@router.get("/{id}")
+def get_event_by_id(id: str, db: Session = Depends(get_db)):
+    event = db.query(events.NormalizedEvent).filter(events.NormalizedEvent.id == id).first()
+    if not event:
+        raise HTTPException(status_code=404, detail="Event not found")
+    
+    raw_event = db.query(events.RawEvent).filter(events.RawEvent.id == event.raw_event_id).first()
+    
+    result = {
+        "id": event.id,
+        "timestamp": event.timestamp.isoformat() if event.timestamp else "",
+        "event_type": event.event_type or "system_event",
+        "source": event.source or "sysmon",
+        "source_ip": event.source_ip,
+        "destination_ip": event.destination_ip,
+        "hostname": event.hostname,
+        "username": event.username,
+        "process": event.process,
+        "command_line": event.command_line,
+        "raw_event_id": event.raw_event_id,
+        "severity": event.severity,
+        "event_id": event.event_id,
+        "action": event.action,
+        "raw_data": raw_event.raw_data if raw_event else None
+    }
     return result

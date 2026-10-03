@@ -1,18 +1,21 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AreaChart, Area, XAxis, Tooltip as RechartsTooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-import axios from 'axios';
+
 import { ArrowRight, Loader2, AlertCircle } from 'lucide-react';
 import { GlassPanel } from '../components/common/GlassPanel';
 import { Badge } from '../components/common/Badge';
 import { MetricCard } from '../components/common/MetricCard';
 import { PageHeader } from '../components/common/PageHeader';
 import { useTimeRange } from '../contexts/TimeRangeContext';
+import { WS_BASE_URL } from '../config/api';
+import apiClient from '../config/api';
+import { useAuth } from '../contexts/AuthContext';
 
 const COLORS = {
   Critical: '#E11D48',
   High: '#D97706',
-  Medium: '#3B82F6',
+  Medium: '#2563EB',
   Low: '#64748B'
 };
 
@@ -46,7 +49,7 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 export default function Dashboard() {
   const navigate = useNavigate();
   const [alerts, setAlerts] = useState<any[]>([]);
-  const [events, setEvents] = useState<any[]>([]);
+  const [_events, setEvents] = useState<any[]>([]);
   const [cases, setCases] = useState<any[]>([]);
   
   const [systemHealth, setSystemHealth] = useState<any>(null);
@@ -60,11 +63,12 @@ export default function Dashboard() {
   const healthInterval = useRef<any>(null);
 
   const { timePreset, startTime, endTime } = useTimeRange();
+  const { user } = useAuth();
 
   const fetchDashboardData = async () => {
     try {
-      let alertUrl = 'http://localhost:8001/api/alerts?limit=50';
-      let eventUrl = 'http://localhost:8001/api/events?limit=50';
+      let alertUrl = '/api/alerts?limit=50';
+      let eventUrl = '/api/events?limit=50';
       if (timePreset !== 'all' && timePreset !== 'custom') {
         alertUrl += `&time_preset=${timePreset}`;
         eventUrl += `&time_preset=${timePreset}`;
@@ -74,9 +78,9 @@ export default function Dashboard() {
       }
       
       const [alertsRes, eventsRes, casesRes] = await Promise.all([
-        axios.get(alertUrl).catch(() => ({ data: [] })),
-        axios.get(eventUrl).catch(() => ({ data: [] })),
-        axios.get('http://localhost:8001/api/cases').catch(() => ({ data: [] }))
+        apiClient.get(alertUrl).catch(() => ({ data: [] })),
+        apiClient.get(eventUrl).catch(() => ({ data: [] })),
+        apiClient.get(`/api/cases`).catch(() => ({ data: [] }))
       ]);
       
       const fetchedAlerts = alertsRes.data || [];
@@ -116,7 +120,7 @@ export default function Dashboard() {
 
   const fetchSystemHealth = async () => {
     try {
-      const res = await axios.get('http://localhost:8001/api/health');
+      const res = await apiClient.get(`/api/health`);
       setSystemHealth(res.data);
     } catch (error) {
       console.error("System health check failed", error);
@@ -147,7 +151,7 @@ export default function Dashboard() {
     };
 
     try {
-      const res = await axios.get(`http://localhost:8001/api/metrics/security-health?range=${range}`);
+      const res = await apiClient.get(`/api/metrics/security-health?range=${range}`);
       let data = res.data;
       
       if (!data || data.length === 0 || data.every((d:any) => d.event_count === 0)) {
@@ -170,7 +174,7 @@ export default function Dashboard() {
 
     healthInterval.current = setInterval(fetchSystemHealth, 20000);
 
-    const ws = new WebSocket('ws://localhost:8001/ws');
+    const ws = new WebSocket(`${WS_BASE_URL}/ws`);
     
     ws.onmessage = (event) => {
       const message = JSON.parse(event.data);
@@ -210,7 +214,7 @@ export default function Dashboard() {
       
       <PageHeader 
         overline="MONITORING & POSTURE // OVERVIEW"
-        title="Welcome back, Analyst"
+        title={user ? `Welcome back, ${user.username}` : "Welcome to VEYLANCE"}
         description={
           criticalAlerts.length > 0 ? (
             <><div className="w-1.5 h-1.5 rounded-full bg-critical animate-pulse" /> {criticalAlerts.length} critical incidents require immediate attention.</>
@@ -269,9 +273,9 @@ export default function Dashboard() {
               <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
                 <AreaChart data={healthData} margin={{ top: 10, right: 0, left: -20, bottom: 0 }}>
                   <defs>
-                    <linearGradient id="areaViolet" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#818cf8" stopOpacity={0.35}/>
-                      <stop offset="95%" stopColor="#818cf8" stopOpacity={0.0}/>
+                    <linearGradient id="areaBlue" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#2563EB" stopOpacity={0.35}/>
+                      <stop offset="95%" stopColor="#2563EB" stopOpacity={0.0}/>
                     </linearGradient>
                     <linearGradient id="areaCyan" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#38bdf8" stopOpacity={0.25}/>
@@ -280,7 +284,7 @@ export default function Dashboard() {
                   </defs>
                   <XAxis dataKey="time" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#64748B', fontWeight: 500 }} dy={10} minTickGap={30} />
                   <RechartsTooltip content={<CustomTooltip />} cursor={{stroke: 'rgba(255,255,255,0.05)', strokeWidth: 1}} />
-                  <Area type="monotone" dataKey="event_count" stroke="#818cf8" strokeWidth={2} fillOpacity={1} fill="url(#areaViolet)" dot={false} activeDot={{ stroke: '#818cf8', strokeWidth: 2, r: 4, fill: '#050505' }} isAnimationActive={true} />
+                  <Area type="monotone" dataKey="event_count" stroke="#2563EB" strokeWidth={2} fillOpacity={1} fill="url(#areaBlue)" dot={false} activeDot={{ stroke: '#2563EB', strokeWidth: 2, r: 4, fill: '#050505' }} isAnimationActive={true} />
                   <Area type="monotone" dataKey="alert_count" stroke="#38bdf8" strokeWidth={1.5} fillOpacity={1} fill="url(#areaCyan)" dot={false} activeDot={{ stroke: '#38bdf8', strokeWidth: 2, r: 3, fill: '#050505' }} />
                 </AreaChart>
               </ResponsiveContainer>
@@ -327,7 +331,7 @@ export default function Dashboard() {
                       cursor={false}
                       contentStyle={{backgroundColor: 'rgba(5,5,7,0.85)', backdropFilter: 'blur(16px)', borderColor: 'rgba(255,255,255,0.08)', borderRadius: '12px', fontSize: '11px', outline: 'none', boxShadow: '0 16px 40px rgba(0, 0, 0, 0.6)'}} 
                       itemStyle={{color: '#fff'}}
-                      formatter={(value: any, name: string) => [`${value} (${((value/totalAlerts)*100).toFixed(0)}%)`, name]}
+                      formatter={(value: any, name: any) => [`${value} (${((value/totalAlerts)*100).toFixed(0)}%)`, name]}
                     />
                   </PieChart>
                 </ResponsiveContainer>

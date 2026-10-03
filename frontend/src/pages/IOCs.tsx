@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { Shield, Search, Filter, X, ArrowRight } from 'lucide-react';
-import axios from 'axios';
+import { PageHeader } from '../components/common/PageHeader';
+import apiClient from '../config/api';
 
 const IOC_TYPES = ['ip', 'domain', 'url', 'md5', 'sha1', 'sha256', 'filename'];
 
@@ -18,12 +19,12 @@ const IOC_TYPE_COLORS: Record<string, string> = {
 
 interface IOC {
   id: string;
-  type: string;
-  value: string;
+  ioc_type: string;
+  ioc_value: string;
   first_seen: string;
   last_seen: string;
-  related_events_count: number;
-  related_alerts_count: number;
+  related_events?: string[];
+  related_alerts?: string[];
 }
 
 export default function IOCs() {
@@ -42,8 +43,8 @@ export default function IOCs() {
       const params = new URLSearchParams();
       params.set('limit', '200');
       if (filterType) params.set('type', filterType);
-      if (searchValue) params.set('search', searchValue);
-      const res = await axios.get(`http://localhost:8001/api/iocs?${params.toString()}`);
+      if (searchValue) params.set('query', searchValue);
+      const res = await apiClient.get(`/api/iocs?${params.toString()}`);
       setIocs(res.data);
     } catch (err) {
       console.error('Error fetching IOCs', err);
@@ -72,10 +73,11 @@ export default function IOCs() {
 
   return (
     <div className="space-y-8 pb-12 max-w-[1400px] animate-in fade-in duration-500">
-      <header className="mb-10">
-        <h1 className="text-[28px] font-light tracking-tight text-white mb-2">Indicators of Compromise</h1>
-        <p className="text-[14px] text-muted font-light">Track and analyze known IOCs across your environment</p>
-      </header>
+      <PageHeader 
+        overline="INTELLIGENCE & ENTITIES // IOC WAREHOUSE"
+        title="Indicators of Compromise"
+        description="Track and analyze known IOCs across your environment"
+      />
 
       {/* Search & Filters */}
       <div className="flex items-center gap-4 flex-wrap">
@@ -133,14 +135,14 @@ export default function IOCs() {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-white/5 text-[10px] text-muted uppercase tracking-widest">
-                <th className="px-6 py-5 font-medium">Type</th>
-                <th className="px-6 py-5 font-medium">Value</th>
-                <th className="px-6 py-5 font-medium">First Seen</th>
-                <th className="px-6 py-5 font-medium">Last Seen</th>
-                <th className="px-6 py-5 font-medium text-center">Events</th>
-                <th className="px-6 py-5 font-medium text-center">Alerts</th>
-                <th className="px-6 py-5 font-medium text-right"></th>
+              <tr className="border-b border-white/10 text-[10px] text-cyan-400/80 uppercase tracking-widest bg-black/40 backdrop-blur-md sticky top-0 z-10">
+                <th className="px-6 py-4 font-semibold">Type</th>
+                <th className="px-6 py-4 font-semibold">Value</th>
+                <th className="px-6 py-4 font-semibold">First Seen</th>
+                <th className="px-6 py-4 font-semibold">Last Seen</th>
+                <th className="px-6 py-4 font-semibold text-center">Events</th>
+                <th className="px-6 py-4 font-semibold text-center">Alerts</th>
+                <th className="px-6 py-4 font-semibold text-right"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
@@ -176,12 +178,12 @@ export default function IOCs() {
                     className="hover:bg-white/[0.02] transition-colors group cursor-pointer"
                   >
                     <td className="px-6 py-4">
-                      <span className={`text-[10px] px-2.5 py-1 rounded-full border uppercase tracking-widest font-medium ${IOC_TYPE_COLORS[ioc.type] || 'bg-white/5 text-muted border-white/10'}`}>
-                        {ioc.type}
+                      <span className={`text-[10px] px-2.5 py-1 rounded-full border uppercase tracking-widest font-medium ${IOC_TYPE_COLORS[ioc.ioc_type] || 'bg-white/5 text-muted border-white/10'}`}>
+                        {ioc.ioc_type}
                       </span>
                     </td>
-                    <td className="px-6 py-4 text-[13px] font-mono text-white/90 group-hover:text-white transition-colors max-w-[300px] truncate" title={ioc.value}>
-                      {ioc.value}
+                    <td className="px-6 py-4 text-[13px] font-mono text-white/90 group-hover:text-white transition-colors max-w-[300px] truncate" title={ioc.ioc_value}>
+                      {ioc.ioc_value}
                     </td>
                     <td className="px-6 py-4 text-[11px] text-muted font-mono whitespace-nowrap">
                       {new Date(ioc.first_seen).toLocaleString()}
@@ -190,11 +192,11 @@ export default function IOCs() {
                       {new Date(ioc.last_seen).toLocaleString()}
                     </td>
                     <td className="px-6 py-4 text-center">
-                      <span className="text-[13px] text-white/70 font-medium">{ioc.related_events_count ?? 0}</span>
+                      <span className="text-[13px] text-white/70 font-medium">{ioc.related_events?.length ?? 0}</span>
                     </td>
                     <td className="px-6 py-4 text-center">
-                      <span className={`text-[13px] font-medium ${(ioc.related_alerts_count ?? 0) > 0 ? 'text-critical' : 'text-white/50'}`}>
-                        {ioc.related_alerts_count ?? 0}
+                      <span className={`text-[13px] font-medium ${(ioc.related_alerts?.length ?? 0) > 0 ? 'text-critical' : 'text-white/50'}`}>
+                        {ioc.related_alerts?.length ?? 0}
                       </span>
                     </td>
                     <td className="px-6 py-4 text-right">

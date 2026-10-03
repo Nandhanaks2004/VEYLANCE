@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VEYLANCE — SOC Investigation Platform</title>
+    <style>
+        :root {
+            --bg-base: #050b14;
+            --bg-panel: rgba(15, 23, 42, 0.7);
+            --border-glow: rgba(56, 189, 248, 0.3);
+            --border-dim: rgba(51, 65, 85, 0.5);
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --accent-blue: #3b82f6;
+            --accent-cyan: #06b6d4;
+            --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+        }
+
+        body {
+            font-family: var(--font-sans);
+            background-color: var(--bg-base);
+            color: var(--text-primary);
+            margin: 0;
+            padding: 0;
+            line-height: 1.7;
+            background-image: radial-gradient(circle at 15% 50%, rgba(14, 165, 233, 0.05), transparent 25%);
+            background-attachment: fixed;
+        }
+
+        h1, h2, h3, h4 { color: #ffffff; font-weight: 600; margin-top: 0; }
+        h2 { font-size: 2.25rem; margin-bottom: 2rem; border-bottom: 2px solid var(--accent-blue); padding-bottom: 0.5rem; display: inline-block; }
+        h3 { font-size: 1.5rem; color: var(--accent-cyan); margin-top: 2rem; }
+        p { color: var(--text-secondary); margin-bottom: 1.5rem; font-size: 1.05rem; }
+
+        nav {
+            position: sticky; top: 0; background: rgba(5, 11, 20, 0.9); backdrop-filter: blur(10px);
+            border-bottom: 1px solid var(--border-dim); padding: 1rem 2rem; display: flex;
+            justify-content: center; gap: 1.5rem; z-index: 1000; flex-wrap: wrap;
+        }
+        nav a { color: var(--text-primary); text-decoration: none; font-size: 0.9rem; font-weight: 500; transition: color 0.2s; }
+        nav a:hover { color: var(--accent-cyan); }
+
+        .hero { min-height: 80vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 2rem; }
+        .hero h1 { font-size: 4rem; letter-spacing: 2px; margin-bottom: 0.5rem; background: linear-gradient(to right, #38bdf8, #818cf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .hero h2 { font-size: 1.5rem; border: none; color: var(--text-primary); margin-bottom: 1rem; }
+        .hero p { max-width: 600px; margin: 0 auto 3rem; font-size: 1.2rem; }
+
+        .container { max-width: 1200px; margin: 0 auto; padding: 4rem 2rem; }
+        .section-block { margin-bottom: 6rem; page-break-inside: avoid; }
+
+        .glass-panel {
+            background: var(--bg-panel); backdrop-filter: blur(12px); border: 1px solid var(--border-dim);
+            border-radius: 12px; transition: all 0.3s ease; padding: 2rem; margin-bottom: 2rem;
+        }
+        
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 2rem; }
+        
+        .screenshot-card { border-radius: 12px; overflow: hidden; background: var(--bg-panel); border: 1px solid var(--border-dim); margin-bottom: 2rem; }
+        .screenshot-card img { width: 100%; display: block; border-bottom: 1px solid var(--border-dim); }
+        .screenshot-caption { padding: 1.5rem; }
+
+        /* Print adjustments for PDF */
+        @media print {
+            body { background: #ffffff !important; color: #000000 !important; font-size: 12pt; }
+            .glass-panel, .screenshot-card { background: #ffffff !important; border: 1px solid #cccccc !important; border-radius: 0 !important; color: #000000 !important; box-shadow: none !important; }
+            h1, h2, h3, h4, p, li { color: #000000 !important; }
+            nav { display: none; }
+            .hero { min-height: 0; padding: 4rem 0; page-break-after: always; }
+            img { max-width: 100% !important; page-break-inside: avoid; }
+            .section-block { page-break-before: always; }
+            
+            /* Table of Contents for Print */
+            #toc { display: block; page-break-after: always; }
+            .toc-item { margin-bottom: 0.5rem; }
+        }
+        @media screen {
+            #toc { display: none; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="hero">
+    <h1>VEYLANCE</h1>
+    <h2>SOC INVESTIGATION PLATFORM</h2>
+    <p>Platform Documentation & User Guide</p>
+    <p style="font-size: 1rem; max-width: 800px; color: var(--text-secondary);">From Telemetry to Incident Closure. A controlled SOC investigation environment connecting telemetry, detection, alert triage, investigation, intelligence, case management, response planning, and incident reporting.</p>
+</div>
+
+<div id="toc" class="container">
+    <h2>Table of Contents</h2>
+    <div class="toc-item">1. Executive Overview</div>
+    <div class="toc-item">2. The VEYLANCE Objective</div>
+    <div class="toc-item">3. Platform at a Glance</div>
+    <div class="toc-item">4. End-to-End SOC Workflow</div>
+    <div class="toc-item" style="margin-left: 20px;">Phase 1: Login & Phase 2: Registration</div>
+    <div class="toc-item" style="margin-left: 20px;">Phase 3: Dashboard & Phase 4: Scenario Library</div>
+    <div class="toc-item" style="margin-left: 20px;">Phase 5: Telemetry & Phase 6: Event Detail</div>
+    <div class="toc-item" style="margin-left: 20px;">Phase 7: Detection Engineering & Phase 8: Alert</div>
+    <div class="toc-item" style="margin-left: 20px;">Phase 9: Alert Triage & Phase 10: Deep Investigation</div>
+    <div class="toc-item" style="margin-left: 20px;">Phase 11: IOC Investigation & Phase 12: Threat Intelligence</div>
+    <div class="toc-item" style="margin-left: 20px;">Phase 13: MITRE ATT&CK & Phase 14: Profiling</div>
+    <div class="toc-item" style="margin-left: 20px;">Phase 15: Guided Playbook & Phase 16: Case Management</div>
+    <div class="toc-item" style="margin-left: 20px;">Phase 17: Incident Case & Phase 18: Forensic Timeline</div>
+    <div class="toc-item" style="margin-left: 20px;">Phase 19: Attack Reconstruction & Phase 20: Findings/Impact</div>
+    <div class="toc-item" style="margin-left: 20px;">Phase 21: Case Closure & Phase 22: Incident Reporting</div>
+    <div class="toc-item">5. Six Investigation Scenarios</div>
+    <div class="toc-item">6. Security Architecture & Simulation Boundaries</div>
+    <div class="toc-item">7. Architecture & Deployment</div>
+</div>
+
+<nav>
+    <a href="#overview">Overview</a>
+    <a href="#workflow">SOC Workflow</a>
+    <a href="#scenarios">Scenarios</a>
+    <a href="#security">Security & Boundaries</a>
+    <a href="#architecture">Architecture</a>
+</nav>
+
+<div class="container">
+
+    <section id="overview" class="section-block">
+        <h2>1. Executive Overview</h2>
+        <div class="glass-panel">
+            <p>VEYLANCE is a comprehensive Security Operations Center (SOC) investigation platform. It provides an isolated, realistic environment that models the operational rhythm of a modern SOC environment.</p>
+            <h3>The VEYLANCE Objective</h3>
+            <p>Cybersecurity education often fragments concepts—teaching malware analysis in one tool and SIEM queries in another. VEYLANCE addresses this critical gap by connecting the entire lifecycle. It provides an isolated environment where students experience how raw activity becomes a detection, how a detection is triaged into an incident case, and how evidence culminates in an executive report. VEYLANCE is not a CTF leaderboard; it is an operational platform.</p>
+            <p><strong>Lifecycle:</strong> Telemetry → Detection → Alert → Triage → Investigation → Evidence → IOC/TI → MITRE ATT&CK → Case → Timeline → Findings → Impact → Response → Closure → Incident Report</p>
+        </div>
+    </section>
+
+    <section id="workflow" class="section-block">
+        <h2>2. End-to-End SOC Workflow</h2>
+
+        <div class="glass-panel">
+            <h3>Phase 1 & 2: Login and Registration</h3>
+            <p><strong>Purpose:</strong> Authentication and workspace provisioning.</p>
+            <p><strong>What the analyst sees:</strong> Secure access gate that provisions a private workspace ensuring complete isolation of cases, alerts, and telemetry.</p>
+            <div class="screenshot-card">
+                <img src="../screenshots/01-login.png" alt="Login">
+                <div class="screenshot-caption">Figure 1 — VEYLANCE Login</div>
+            </div>
+            <div class="screenshot-card">
+                <img src="../screenshots/02-register.png" alt="Register">
+                <div class="screenshot-caption">Figure 2 — VEYLANCE Registration</div>
+            </div>
+        </div>
+
+        <div class="glass-panel">
+            <h3>Phase 3: Dashboard</h3>
+            <p><strong>Purpose:</strong> Operational overview.</p>
+            <p><strong>What the analyst sees:</strong> Active metrics, recent alert triage queues, and case status for the isolated workspace.</p>
+            <div class="screenshot-card">
+                <img src="../screenshots/dashboard.png" alt="Dashboard">
+                <div class="screenshot-caption">Figure 3 — VEYLANCE Dashboard</div>
+            </div>
+        </div>
+
+        <div class="glass-panel">
+            <h3>Phase 4: Scenario Library</h3>
+            <p><strong>Purpose:</strong> Creating synthetic investigation conditions.</p>
+            <p><strong>What the analyst does:</strong> Triggers synthetic attacks to securely populate the workspace with targeted telemetry without requiring live malware.</p>
+            <div class="screenshot-card">
+                <img src="../screenshots/scenario_library.png" alt="Scenario Library">
+                <div class="screenshot-caption">Figure 4 — Scenario Library</div>
+            </div>
+        </div>
+
+        <div class="glass-panel">
+            <h3>Phase 5 & 6: Telemetry and Event Detail</h3>
+            <p><strong>Purpose:</strong> The foundation of SOC visibility.</p>
+            <p><strong>What it is:</strong> Raw endpoint logs generated by scenarios streaming securely via WebSocket. Analysts drill into individual events to understand the low-level context.</p>
+            <div class="screenshot-card">
+                <img src="../screenshots/telemetry.png" alt="Telemetry">
+                <div class="screenshot-caption">Figure 5 — Telemetry Live Stream</div>
+            </div>
+            <div class="screenshot-card">
+                <img src="../screenshots/event_detail.png" alt="Event Detail">
+                <div class="screenshot-caption">Figure 6 — Event Detail Context</div>
+            </div>
+        </div>
+
+        <div class="glass-panel">
+            <h3>Phase 7 & 8: Detection Engineering & Alert</h3>
+            <p><strong>Purpose:</strong> Transforming noise into actionable signals.</p>
+            <p><strong>What it is:</strong> Rule-based logic that evaluates telemetry against known adversarial patterns to trigger an Alert, providing immediate context on what fired and why.</p>
+            <div class="screenshot-card">
+                <img src="../screenshots/detection_engineering.png" alt="Detection Engineering">
+                <div class="screenshot-caption">Figure 7 — Detection Engineering Logic</div>
+            </div>
+            <div class="screenshot-card">
+                <img src="../screenshots/alert_detail.png" alt="Alert Detail">
+                <div class="screenshot-caption">Figure 8 — Generated Alert Detail</div>
+            </div>
+        </div>
+
+        <div class="glass-panel">
+            <h3>Phase 9: Alert Triage</h3>
+            <p><strong>Purpose:</strong> Prioritizing suspicious activity.</p>
+            <p><strong>What the analyst does:</strong> Reviews severity, context, and evidence to classify the alert and determine if escalation to a formal investigation is required.</p>
+            <div class="screenshot-card">
+                <img src="../screenshots/alert_traige.png" alt="Alert Triage">
+                <div class="screenshot-caption">Figure 9 — Alert Triage Queue</div>
+            </div>
+        </div>
+
+        <div class="glass-panel">
+            <h3>Phase 10 & 11: Deep Investigation & IOC Investigation</h3>
+            <p><strong>Purpose:</strong> Moving beyond the initial alert.</p>
+            <p><strong>What the analyst does:</strong> Examines related events, extracts observables (IPs, Hashes, Domains), and pivots from an event to an Indicator of Compromise (IOC).</p>
+            <div class="screenshot-card">
+                <img src="../screenshots/deep_investigation.png" alt="Deep Investigation">
+                <div class="screenshot-caption">Figure 10 — Deep Investigation Interface</div>
+            </div>
+            <div class="screenshot-card">
+                <img src="../screenshots/ioc_investigation.png" alt="IOC Investigation">
+                <div class="screenshot-caption">Figure 11 — IOC Observable Investigation</div>
+            </div>
+        </div>
+
+        <div class="glass-panel">
+            <h3>Phase 12: Threat Intelligence</h3>
+            <p><strong>Purpose:</strong> Enriching indicators for context.</p>
+            <p><strong>What it is:</strong> Queries internal/mock TI feeds to confirm if an IP or Hash is associated with known threat actors or malware families.</p>
+            <div class="screenshot-card">
+                <img src="../screenshots/threat_intelligence.png" alt="Threat Intelligence">
+                <div class="screenshot-caption">Figure 12 — Threat Intelligence Enrichment</div>
+            </div>
+        </div>
+
+        <div class="glass-panel">
+            <h3>Phase 13: MITRE ATT&CK Mapping</h3>
+            <p><strong>Purpose:</strong> Standardized behavioral mapping (v19.2).</p>
+            <p><strong>What the analyst does:</strong> Translates low-level telemetry into recognized adversary tactics to understand the broader campaign.</p>
+            <div class="screenshot-card">
+                <img src="../screenshots/mitre_knowledgebase.png" alt="MITRE Knowledgebase">
+                <div class="screenshot-caption">Figure 13 — MITRE Knowledgebase Lookup</div>
+            </div>
+            <div class="screenshot-card">
+                <img src="../screenshots/attack_matrix.png" alt="Attack Matrix">
+                <div class="screenshot-caption">Figure 14 — Enterprise Attack Matrix</div>
+            </div>
+        </div>
+
+        <div class="glass-panel">
+            <h3>Phase 14: User and Host Profiling</h3>
+            <p><strong>Purpose:</strong> Establishing identity and asset context.</p>
+            <p><strong>Why it matters:</strong> Crucial for scoping lateral movement and privilege levels of a compromised entity.</p>
+            <div class="screenshot-card">
+                <img src="../screenshots/users profiling.png" alt="User Profiling">
+                <div class="screenshot-caption">Figure 15 — Identity/User Profiling</div>
+            </div>
+            <div class="screenshot-card">
+                <img src="../screenshots/host_profiling.png" alt="Host Profiling">
+                <div class="screenshot-caption">Figure 16 — Asset/Host Profiling</div>
+            </div>
+        </div>
+
+        <div class="glass-panel">
+            <h3>Phase 15: Guided Playbooks</h3>
+            <p><strong>Purpose:</strong> Decision-based investigation guidance.</p>
+            <p><strong>What it is:</strong> Ensures analysts follow standardized procedural checks based on the nature of the alert and available evidence.</p>
+            <div class="screenshot-card">
+                <img src="../screenshots/playbook.png" alt="Playbook">
+                <div class="screenshot-caption">Figure 17 — Guided Investigation Playbook</div>
+            </div>
+        </div>
+
+        <div class="glass-panel">
+            <h3>Phase 16 & 17: Case Management & Incident Case</h3>
+            <p><strong>Purpose:</strong> Formal container for an investigation.</p>
+            <p><strong>What the analyst does:</strong> Groups related alerts, evidence, findings, and closure details into a unified narrative track.</p>
+            <div class="screenshot-card">
+                <img src="../screenshots/case_management.png" alt="Case Management">
+                <div class="screenshot-caption">Figure 18 — Case Management Hub</div>
+            </div>
+            <div class="screenshot-card">
+                <img src="../screenshots/incident_case.png" alt="Incident Case">
+                <div class="screenshot-caption">Figure 19 — Active Incident Case Record</div>
+            </div>
+        </div>
+
+        <div class="glass-panel">
+            <h3>Phase 18 & 19: Forensic Timeline & Attack Reconstruction</h3>
+            <p><strong>Purpose:</strong> Chronological and visual reconstruction.</p>
+            <p><strong>Why it matters:</strong> Connects disparate events into a coherent, sequential attack story essential for Root Cause analysis.</p>
+            <div class="screenshot-card">
+                <img src="../screenshots/forensic_timeline.png" alt="Forensic Timeline">
+                <div class="screenshot-caption">Figure 20 — Sequential Forensic Timeline</div>
+            </div>
+            <div class="screenshot-card">
+                <img src="../screenshots/attack_reconstruction.png" alt="Attack Reconstruction">
+                <div class="screenshot-caption">Figure 21 — Visual Attack Reconstruction Graph</div>
+            </div>
+        </div>
+
+        <div class="glass-panel">
+            <h3>Phase 20 - 29: Findings, Response, Closure & Reporting</h3>
+            <p><strong>Purpose:</strong> Finalizing the investigation deliverable.</p>
+            <p><strong>What the analyst does:</strong> Records Findings, assesses Impact, documents a Response Plan (Containment/Eradication/Recovery), determines Root Cause, and closes the case. The platform then generates the canonical Web/PDF Incident Report.</p>
+            <div class="screenshot-card">
+                <img src="../screenshots/incident_reports.png" alt="Incident Reports">
+                <div class="screenshot-caption">Figure 22 — Incident Reports Archive</div>
+            </div>
+            <div class="screenshot-card">
+                <img src="../screenshots/report_preview.png" alt="Report Preview">
+                <div class="screenshot-caption">Figure 23 — Final Exportable Report Preview</div>
+            </div>
+        </div>
+
+    </section>
+
+    <section id="scenarios" class="section-block">
+        <h2>3. Six Investigation Scenarios</h2>
+        <div class="grid">
+            <div class="glass-panel">
+                <h4>1. Brute Force Authentication</h4>
+                <p><strong>Concept:</strong> Credential stuffing (T1110).<br><strong>Telemetry:</strong> High volume of Event ID 4625 (Failed) followed by 4624 (Success).<br><strong>Outcome:</strong> Isolate the compromised account.</p>
+            </div>
+            <div class="glass-panel">
+                <h4>2. Suspicious PowerShell</h4>
+                <p><strong>Concept:</strong> Obfuscated command execution.<br><strong>Telemetry:</strong> EDR process execution (Event 1) with encoded flags.<br><strong>Outcome:</strong> Extract and decode payload.</p>
+            </div>
+            <div class="glass-panel">
+                <h4>3. Impossible Travel</h4>
+                <p><strong>Concept:</strong> Identity token compromise.<br><strong>Telemetry:</strong> Geographically distant logins in impossible timeframe.<br><strong>Outcome:</strong> Distinguish travel from theft.</p>
+            </div>
+            <div class="glass-panel">
+                <h4>4. Suspicious Process Execution</h4>
+                <p><strong>Concept:</strong> Living off the Land (LotL).<br><strong>Telemetry:</strong> Successive discovery tool execution.<br><strong>Outcome:</strong> Reconstruct lateral movement path.</p>
+            </div>
+            <div class="glass-panel">
+                <h4>5. Malicious File / IOC</h4>
+                <p><strong>Concept:</strong> Phishing payload delivery.<br><strong>Telemetry:</strong> File creation in AppData with suspicious hash.<br><strong>Outcome:</strong> Threat Intelligence enrichment.</p>
+            </div>
+            <div class="glass-panel">
+                <h4>6. Multi-Stage Attack</h4>
+                <p><strong>Concept:</strong> Full Kill-Chain.<br><strong>Telemetry:</strong> Initial Access through Exfiltration.<br><strong>Outcome:</strong> Comprehensive incident response.</p>
+            </div>
+        </div>
+    </section>
+
+    <section id="security" class="section-block">
+        <h2>4. Security Architecture & Simulation Boundaries</h2>
+        <div class="glass-panel">
+            <h3>Verified Security Controls</h3>
+            <ul>
+                <li><strong>Workspace Isolation:</strong> Application-level SQL filtering guarantees complete data isolation. (Note: Does not utilize PostgreSQL RLS).</li>
+                <li><strong>Authentication:</strong> Secure, short-lived session cookies with `HttpOnly`, `Secure`, and `SameSite=Lax`.</li>
+                <li><strong>CSRF Protection:</strong> Strict Origin and Sec-Fetch-Site validation.</li>
+                <li><strong>Rate Limiting:</strong> Endpoints are throttled to prevent abuse.</li>
+            </ul>
+
+            <h3>Simulation Boundaries (Mandatory)</h3>
+            <ul>
+                <li><strong>Synthetic Telemetry:</strong> All events are generated programmatically. No real malware is executed on the platform.</li>
+                <li><strong>Simulated Response:</strong> Documenting "Isolate Host" in a response plan does not physically alter external networks; it is a recorded Analyst Decision.</li>
+                <li><strong>Mock TI:</strong> Threat Intelligence queries an internal mock database, guaranteeing predictable educational outcomes without relying on volatile external OSINT feeds.</li>
+            </ul>
+        </div>
+    </section>
+
+    <section id="architecture" class="section-block">
+        <h2>5. Architecture & Deployment</h2>
+        <div class="glass-panel">
+            <p><strong>USER BROWSER</strong><br>↓<br><strong>VERCEL (Frontend)</strong><br>React SPA / TailwindCSS (Liquid Glass UI). Handles UI presentation.<br>↓<br><strong>HTTPS / WSS</strong><br>↓<br><strong>RAILWAY (Backend)</strong><br>FastAPI Python Backend terminating secure WebSocket connections and API logic.<br>↓<br><strong>RAILWAY (Database)</strong><br>PostgreSQL Persistent Data</p>
+            
+            <h3>Current Limitations & Future Enhancements</h3>
+            <ul>
+                <li><strong>Limitation - WebSocket Scaling:</strong> The WebSocket ConnectionManager is process-local. The backend is restricted to a single container replica.</li>
+                <li><strong>Limitation - Email Verification:</strong> Deferred. Accounts activate immediately upon registration.</li>
+                <li><strong>Future Enhancement:</strong> Redis-backed pub/sub layer for horizontal WebSocket scaling.</li>
+                <li><strong>Future Enhancement:</strong> DOCX and CSV export capabilities.</li>
+                <li><strong>Future Enhancement:</strong> Custom Detection Rule authoring UI.</li>
+            </ul>
+        </div>
+    </section>
+
+</div>
+
+</body>
+</html>

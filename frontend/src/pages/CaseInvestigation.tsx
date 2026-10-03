@@ -1,15 +1,13 @@
 import { useState, useEffect } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Clock, User, MapPin, Monitor, Shield, FileText, Send, Crosshair, Network, FileCheck, CheckCircle2, Activity } from 'lucide-react';
-import axios from 'axios';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import { ArrowLeft, Clock, User, Monitor, Shield, Send, Crosshair, Network, FileCheck, CheckCircle2, Activity } from 'lucide-react';
+
 import { motion } from 'framer-motion';
 import { GlassPanel } from '../components/common/GlassPanel';
-import { Badge } from '../components/common/Badge';
 import { EvidenceDrawer } from '../components/events/EvidenceDrawer';
+import apiClient from '../config/api';
 
-const API = 'http://localhost:8001';
-
-const TABS = ['Overview & Evidence', 'Forensic Timeline', 'Attack Reconstruction', 'Report Preview'];
+const TABS = ['Overview & Evidence', 'Forensic Timeline', 'Attack Reconstruction', 'Response & Conclusion', 'Report Preview'];
 
 export default function CaseInvestigation() {
   const { id } = useParams();
@@ -25,6 +23,26 @@ export default function CaseInvestigation() {
   const [showStatusDropdown, setShowStatusDropdown] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<any>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [caseConclusion, setCaseConclusion] = useState('');
+
+  const [classificationType, setClassificationType] = useState('Credential Access');
+  const [classificationCategory, setClassificationCategory] = useState('Malicious Activity');
+  const [securityImpact, setSecurityImpact] = useState('HIGH');
+  const [operationalImpact, setOperationalImpact] = useState('LOW');
+  const [dataImpact, setDataImpact] = useState('NOT OBSERVED');
+  const [containmentState, setContainmentState] = useState('NOT STARTED');
+  const [eradicationState] = useState('NOT STARTED');
+  const [recoveryState] = useState('NOT STARTED');
+  const [rootCause, setRootCause] = useState('NOT YET DETERMINED');
+  const [closureReason] = useState('Confirmed Incident - Response Completed');
+
+  const [caseResolution, setCaseResolution] = useState('TRUE_POSITIVE');
+
+  const [selectedContainment, setSelectedContainment] = useState('');
+  const [containmentResult, setContainmentResult] = useState<{status: string, message: string} | null>(null);
+  const [impactSaving, setImpactSaving] = useState(false);
+  const [impactSaved, setImpactSaved] = useState(false);
+
 
   const handleEventClick = (ev: any) => {
     setSelectedEvent(ev);
@@ -34,12 +52,16 @@ export default function CaseInvestigation() {
   const fetchData = async () => {
     try {
       const [caseRes, timelineRes, alertsRes, iocsRes] = await Promise.all([
-        axios.get(`${API}/api/cases/${id}`).catch(() => ({ data: null })),
-        axios.get(`${API}/api/cases/${id}/timeline`).catch(() => ({ data: [] })),
-        axios.get(`${API}/api/alerts?limit=500`).catch(() => ({ data: [] })),
-        axios.get(`${API}/api/iocs?limit=500`).catch(() => ({ data: [] })),
+        apiClient.get(`/api/cases/${id}`).catch(() => ({ data: null })),
+        apiClient.get(`/api/cases/${id}/timeline`).catch(() => ({ data: [] })),
+        apiClient.get(`/api/alerts?limit=500`).catch(() => ({ data: [] })),
+        apiClient.get(`/api/iocs?limit=500`).catch(() => ({ data: [] })),
       ]);
       setCaseData(caseRes.data);
+      const impact = caseRes.data || {};
+      if (impact.security_impact) setSecurityImpact(impact.security_impact);
+      if (impact.operational_impact) setOperationalImpact(impact.operational_impact);
+      if (impact.data_impact) setDataImpact(impact.data_impact);
       setTimeline(timelineRes.data);
       setAllAlerts(alertsRes.data);
       setAllIOCs(iocsRes.data);
@@ -54,19 +76,38 @@ export default function CaseInvestigation() {
 
   const caseAlerts = allAlerts.filter(a => a.case_id === id);
   const caseIOCIds = new Set(caseAlerts.flatMap(a => a.related_events || []));
-  const caseIOCs = allIOCs.filter(ioc => (ioc.related_events || []).some(eid => caseIOCIds.has(eid)));
+  const caseIOCs = allIOCs.filter(ioc => (ioc.related_events || []).some((eid: any) => caseIOCIds.has(eid)));
 
   const affectedUsers = [...new Set(timeline.map(e => e.username).filter(Boolean))];
   const affectedHosts = [...new Set(timeline.map(e => e.hostname).filter(Boolean))];
-  const affectedIPs = [...new Set(timeline.map(e => e.source_ip).filter(Boolean))];
-
+  
   const updateCaseStatus = async (status: string) => {
     setStatusUpdating(true);
     try {
-      await axios.put(`${API}/api/cases/${id}/status`, { status });
+      await apiClient.put(`/api/cases/${id}/status`, { status });
       setCaseData({ ...caseData, status });
     } catch (e) { console.error(e); }
     finally { setStatusUpdating(false); }
+  };
+
+  const saveImpactAssessment = async () => {
+    setImpactSaving(true);
+    setImpactSaved(false);
+    try {
+      await apiClient.put(`/api/cases/${id}`, {
+        security_impact: securityImpact,
+        operational_impact: operationalImpact,
+        data_impact: dataImpact,
+      });
+      setCaseData({
+        ...caseData,
+        security_impact: securityImpact,
+        operational_impact: operationalImpact,
+        data_impact: dataImpact,
+      });
+      setImpactSaved(true);
+    } catch (e) { console.error(e); }
+    finally { setImpactSaving(false); }
   };
 
   const addNote = async () => {
@@ -143,12 +184,12 @@ export default function CaseInvestigation() {
                     onClick={() => { updateCaseStatus(statusOption); setShowStatusDropdown(false); }}
                     className={`w-full text-left px-4 py-2 text-[12px] font-mono font-medium transition-colors flex items-center justify-between cursor-pointer ${
                       caseData.status === statusOption
-                        ? 'bg-indigo-600/30 text-indigo-300 font-semibold'
+                        ? 'bg-primary/30 text-primary font-semibold'
                         : 'text-slate-300 hover:bg-white/[0.08] hover:text-white'
                     }`}
                   >
                     {statusOption}
-                    {caseData.status === statusOption && <span className="w-1.5 h-1.5 rounded-full bg-indigo-400" />}
+                    {caseData.status === statusOption && <span className="w-1.5 h-1.5 rounded-full bg-primary" />}
                   </button>
                 ))}
               </div>
@@ -220,6 +261,7 @@ export default function CaseInvestigation() {
             {tab === 'Overview & Evidence' && <Shield size={14} />}
             {tab === 'Forensic Timeline' && <Clock size={14} />}
             {tab === 'Attack Reconstruction' && <Network size={14} />}
+            {tab === 'Response & Conclusion' && <CheckCircle2 size={14} />}
             {tab === 'Report Preview' && <FileCheck size={14} />}
             {tab}
           </button>
@@ -252,12 +294,18 @@ export default function CaseInvestigation() {
                       {timeline.length === 0 ? (
                         <tr><td colSpan={5} className="px-5 py-12 text-center text-[13px] text-muted">No events logged.</td></tr>
                       ) : timeline.map((ev, i) => (
-                        <tr key={i} onClick={() => handleEventClick(ev)} className="hover:bg-white/[0.02] cursor-pointer transition-colors group">
-                          <td className="px-5 py-3 text-[11px] font-mono text-muted">{new Date(ev.timestamp).toLocaleTimeString()}</td>
-                          <td className="px-5 py-3 text-[12px] font-medium text-white/90">{ev.event_type}</td>
+                        <tr key={i} className="hover:bg-white/[0.02] transition-colors group">
+                          <td className="px-5 py-3 text-[11px] font-mono text-muted cursor-pointer" onClick={() => handleEventClick(ev)}>{new Date(ev.timestamp).toLocaleTimeString()}</td>
+                          <td className="px-5 py-3 text-[12px] font-medium text-white/90 cursor-pointer" onClick={() => handleEventClick(ev)}>{ev.event_type}</td>
                           <td className="px-5 py-3 text-[12px] font-mono text-muted group-hover:text-white/80">{ev.source_ip || '—'}</td>
-                          <td className="px-5 py-3 text-[12px] text-white/80">{ev.username || ev.hostname || '—'}</td>
-                          <td className="px-5 py-3 text-[11px] text-primary group-hover:underline">Inspect JSON</td>
+                          <td className="px-5 py-3 text-[12px] text-white/80">
+                            {ev.username ? (
+                              <Link to={`/users/${ev.username}`} className="text-primary hover:underline">{ev.username}</Link>
+                            ) : ev.hostname ? (
+                              <Link to={`/endpoints/${ev.hostname}`} className="text-primary hover:underline">{ev.hostname}</Link>
+                            ) : '—'}
+                          </td>
+                          <td className="px-5 py-3 text-[11px] text-primary cursor-pointer hover:underline" onClick={() => handleEventClick(ev)}>Inspect JSON</td>
                         </tr>
                       ))}
                     </tbody>
@@ -313,7 +361,7 @@ export default function CaseInvestigation() {
                     <div key={i} className="relative group cursor-pointer" onClick={() => handleEventClick(ev)}>
                       {/* Node Dot */}
                       <div className={`absolute -left-6 top-1.5 w-3 h-3 rounded-full border-2 border-[#050505] transition-transform group-hover:scale-125 ${
-                        isMalicious ? 'bg-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.6)]' : 'bg-indigo-500 shadow-[0_0_10px_rgba(99,102,241,0.6)]'
+                        isMalicious ? 'bg-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.6)]' : 'bg-cyan-500 shadow-[0_0_10px_rgba(34,211,238,0.6)]'
                       }`} />
                       
                       {/* Event Content */}
@@ -337,7 +385,7 @@ export default function CaseInvestigation() {
                           </div>
                           <div>
                             <div className="text-[10px] uppercase tracking-widest text-muted/60 mb-1">Target Identity</div>
-                            <div className="text-white/90">{ev.username || '—'}</div>
+                            <div className="text-white/90">{ev.username ? <Link to={`/users/${ev.username}`} className="text-primary hover:underline font-medium" onClick={e => e.stopPropagation()}>{ev.username}</Link> : '—'}</div>
                           </div>
                           <div>
                             <div className="text-[10px] uppercase tracking-widest text-muted/60 mb-1">Impacted Host</div>
@@ -370,7 +418,7 @@ export default function CaseInvestigation() {
               <div className="flex gap-4 text-[10px] font-mono text-muted uppercase">
                 <span className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-rose-500" /> Malicious</span>
                 <span className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-amber-500" /> Suspicious</span>
-                <span className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-indigo-500" /> Informational</span>
+                <span className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-cyan-500" /> Informational</span>
               </div>
             </div>
 
@@ -383,8 +431,8 @@ export default function CaseInvestigation() {
                   const isSuspicious = ev.event_type?.includes('anomaly') || ev.severity === 'HIGH';
                   const colorClass = isMalicious ? 'border-rose-500/50 shadow-[0_0_15px_rgba(244,63,94,0.3)]' : 
                                     isSuspicious ? 'border-amber-500/50 shadow-[0_0_15px_rgba(245,158,11,0.3)]' : 
-                                    'border-indigo-500/50 shadow-[0_0_15px_rgba(99,102,241,0.3)]';
-                  const dotClass = isMalicious ? 'bg-rose-500' : isSuspicious ? 'bg-amber-500' : 'bg-indigo-500';
+                                    'border-cyan-500/50 shadow-[0_0_15px_rgba(34,211,238,0.3)]';
+                  const dotClass = isMalicious ? 'bg-rose-500' : isSuspicious ? 'bg-amber-500' : 'bg-cyan-500';
 
                   return (
                     <motion.div 
@@ -420,6 +468,196 @@ export default function CaseInvestigation() {
                 })}
               </div>
             )}
+          </GlassPanel>
+        )}
+
+        {activeTab === 'Response & Conclusion' && (
+          <GlassPanel className="p-8 max-w-4xl mx-auto space-y-8">
+            <div>
+              <h3 className="text-[14px] font-medium text-white tracking-wide mb-2">Case Resolution & Conclusion</h3>
+              <p className="text-[13px] text-muted leading-relaxed">
+                Summarize the overall case findings, impact, and final resolution. Submitting this will transition the case state and append the conclusion to the final report.
+              </p>
+            </div>
+            
+            <div className="space-y-5">
+
+            <div className="border border-white/10 rounded-xl bg-black/40 p-6 space-y-4">
+              <div>
+                <h3 className="text-[13px] font-semibold text-white tracking-wide mb-1">Response Decision Playbook & Containment Simulation</h3>
+                <p className="text-[11px] text-muted leading-relaxed">
+                  What containment action is appropriate based on your investigation? (Simulation only)
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                {[
+                  { id: 'isolate_host', label: 'Isolate Host', desc: 'Isolate the affected host from the network.', type: 'appropriate', msg: 'Appropriate: Isolating the host prevents further lateral movement.' },
+                  { id: 'disable_account', label: 'Disable Account', desc: 'Disable the compromised user account.', type: 'appropriate', msg: 'Appropriate: Stops the attacker from using stolen credentials.' },
+                  { id: 'block_ip', label: 'Block IP', desc: 'Block the malicious external IP address.', type: 'appropriate', msg: 'Appropriate: Cuts off command & control communication.' },
+                  { id: 'delete_evidence', label: 'Delete Evidence', desc: 'Delete logs to free up space.', type: 'inappropriate', msg: 'Inappropriate: Deleting evidence destroys forensic data.' },
+                  { id: 'ignore_alert', label: 'Ignore Alert', desc: 'Mark as false positive without evidence.', type: 'inappropriate', msg: 'Inappropriate: Ignoring alerts without investigation leads to breaches.' },
+                  { id: 'reboot_server', label: 'Reboot Server', desc: 'Reboot to clear memory.', type: 'inappropriate', msg: 'Inappropriate: Rebooting clears volatile memory (RAM) needed for forensics.' }
+                ].map(action => (
+                  <button key={action.id} 
+                    onClick={() => {
+                      setSelectedContainment(action.id); setContainmentState("COMPLETED");
+                      setContainmentResult({ status: action.type, message: action.msg });
+                      // Add to timeline simulation
+                      const newTimelineEvent = {
+                        timestamp: new Date().toISOString(),
+                        event_type: `Containment: ${action.label}`,
+                        username: 'Analyst',
+                        source: 'Response Simulation',
+                        severity: 'INFO',
+                        command_line: `SIMULATED ACTION: ${action.label}\nRESULT: ${action.type.toUpperCase()}\nREASON: ${action.msg}`
+                      };
+                      setTimeline(prev => [...prev, newTimelineEvent]);
+                    }}
+                    className={`p-3 rounded-lg border text-left transition-all ${
+                      selectedContainment === action.id 
+                        ? 'border-primary/50 bg-primary/10 ring-1 ring-primary/50' 
+                        : 'border-white/10 hover:border-white/20 bg-white/[0.02] hover:bg-white/[0.05]'
+                    }`}
+                  >
+                    <div className="text-[12px] font-semibold text-white mb-1">{action.label}</div>
+                    <div className="text-[10px] text-muted">{action.desc}</div>
+                  </button>
+                ))}
+              </div>
+
+              {containmentResult && (
+                <div className={`mt-4 p-4 rounded-lg border text-[12px] ${
+                  containmentResult.status === 'appropriate' 
+                    ? 'border-success/30 bg-success/10 text-success' 
+                    : 'border-critical/30 bg-critical/10 text-critical'
+                }`}>
+                  <div className="font-semibold mb-1 uppercase tracking-wider">{containmentResult.status} ACTION</div>
+                  <div>{containmentResult.message}</div>
+                  <div className="mt-2 text-[10px] opacity-70">A simulated entry has been added to the Forensic Timeline.</div>
+                </div>
+              )}
+            </div>
+
+              <div>
+                <label className="block text-[11px] text-muted uppercase tracking-wider mb-3">Final Determination</label>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  {[
+                    { id: 'TRUE_POSITIVE', label: 'True Positive', desc: 'Confirmed Incident', color: 'border-critical/30 text-critical bg-critical/10' },
+                    { id: 'BENIGN_EXPECTED', label: 'Benign/Expected', desc: 'Authorized Activity', color: 'border-success/30 text-success bg-success/10' },
+                    { id: 'FALSE_POSITIVE', label: 'False Positive', desc: 'Rule/Logic Error', color: 'border-low/30 text-low bg-low/10' },
+                    { id: 'INCONCLUSIVE', label: 'Inconclusive', desc: 'Insufficient Data', color: 'border-medium/30 text-medium bg-medium/10' }
+                  ].map(det => (
+                    <button key={det.id} onClick={() => setCaseResolution(det.id)}
+                      className={`p-3 rounded-xl border text-left transition-all ${
+                        caseResolution === det.id 
+                          ? det.color + ' ring-1 ring-current' 
+                          : 'border-white/10 text-white/70 hover:bg-white/[0.05]'
+                      }`}
+                    >
+                      <div className="text-[13px] font-semibold mb-1">{det.label}</div>
+                      <div className="text-[11px] opacity-70">{det.desc}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              
+              <div className="grid grid-cols-2 gap-4 mt-6 mb-6">
+                <div>
+                  <label className="block text-[11px] text-muted uppercase mb-1">Classification Type</label>
+                  <input className="w-full bg-black/40 border border-white/10 rounded px-3 py-2 text-[12px] text-white" value={classificationType} onChange={e => setClassificationType(e.target.value)} />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-muted uppercase mb-1">Classification Category</label>
+                  <input className="w-full bg-black/40 border border-white/10 rounded px-3 py-2 text-[12px] text-white" value={classificationCategory} onChange={e => setClassificationCategory(e.target.value)} />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-muted uppercase mb-1">Security Impact</label>
+                  <select className="w-full bg-black/40 border border-white/10 rounded px-3 py-2 text-[12px] text-white" value={securityImpact} onChange={e => setSecurityImpact(e.target.value)}>
+                    <option value="Not Yet Determined">NOT YET DETERMINED</option>
+                    <option>HIGH</option><option>MEDIUM</option><option>LOW</option><option>NOT OBSERVED</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-muted uppercase mb-1">Operational Impact</label>
+                  <select className="w-full bg-black/40 border border-white/10 rounded px-3 py-2 text-[12px] text-white" value={operationalImpact} onChange={e => setOperationalImpact(e.target.value)}>
+                    <option value="Not Yet Determined">NOT YET DETERMINED</option>
+                    <option>HIGH</option><option>MEDIUM</option><option>LOW</option><option>NOT OBSERVED</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-muted uppercase mb-1">Data Impact</label>
+                  <select className="w-full bg-black/40 border border-white/10 rounded px-3 py-2 text-[12px] text-white" value={dataImpact} onChange={e => setDataImpact(e.target.value)}>
+                    <option value="Not Yet Determined">NOT YET DETERMINED</option>
+                    <option>HIGH</option><option>MEDIUM</option><option>LOW</option><option>NOT OBSERVED</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-muted uppercase mb-1">Root Cause</label>
+                  <input className="w-full bg-black/40 border border-white/10 rounded px-3 py-2 text-[12px] text-white" value={rootCause} onChange={e => setRootCause(e.target.value)} />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-3">
+                {impactSaved && (
+                  <span className="text-[11px] text-success uppercase tracking-wider">Impact assessment saved</span>
+                )}
+                <button
+                  onClick={saveImpactAssessment}
+                  disabled={impactSaving}
+                  className="btn-secondary px-5 py-2 text-[12px] font-medium flex items-center gap-2 disabled:opacity-50"
+                >
+                  <FileCheck size={14} /> {impactSaving ? 'Saving...' : 'Save Impact Assessment'}
+                </button>
+              </div>
+
+<div>
+                <label className="block text-[11px] text-muted uppercase tracking-wider mb-2">Executive Summary & Root Cause</label>
+                <textarea 
+                  value={caseConclusion} onChange={e => setCaseConclusion(e.target.value)}
+                  placeholder="Detail the root cause, timeline of events, impact, and remediation steps taken..."
+                  className="w-full bg-black/40 border border-white/10 rounded-xl px-5 py-4 text-[13px] text-white/90 placeholder:text-muted/50 focus:outline-none focus:border-primary/50 resize-none min-h-[150px] leading-relaxed"
+                />
+              </div>
+
+              <div className="pt-6 border-t border-white/10 flex justify-end gap-3">
+                <button 
+                  onClick={() => {
+
+                    const updatePayload = {
+                      classification_type: classificationType,
+                      classification_category: classificationCategory,
+                      determination: caseResolution === 'TRUE_POSITIVE' ? 'TP' : caseResolution === 'FALSE_POSITIVE' ? 'FP' : caseResolution === 'BENIGN_EXPECTED' ? 'BENIGN' : 'INCONCLUSIVE',
+                      security_impact: securityImpact,
+                      operational_impact: operationalImpact,
+                      data_impact: dataImpact,
+                      containment_state: containmentState,
+                      containment_actions: containmentState === 'COMPLETED' ? [{ action: selectedContainment.replace(/_/g, ' ').toUpperCase(), timestamp: new Date().toISOString(), actor: "Analyst (SIMULATION ONLY)", execution_mode: "SIMULATED" }] : [],
+                      eradication_state: eradicationState,
+                      eradication_actions: eradicationState === 'COMPLETED' ? [{ action: "Removed malicious artifacts", timestamp: new Date().toISOString(), actor: "Analyst (SIMULATION ONLY)", execution_mode: "SIMULATED" }] : [],
+                      recovery_state: recoveryState,
+                      recovery_actions: recoveryState === 'COMPLETED' ? [{ action: "Restored affected systems", timestamp: new Date().toISOString(), actor: "Analyst (SIMULATION ONLY)", execution_mode: "SIMULATED" }] : [],
+                      root_cause: rootCause,
+                      root_cause_explanation: caseConclusion,
+                      closure_reason: closureReason,
+                      recommendations: [{recommendation: 'Enforce MFA', status: 'PENDING'}, {recommendation: 'Update EDR rules', status: 'PENDING'}],
+                      lessons_learned: [{lesson: 'Better monitoring needed for privileged accounts'}, {lesson: 'Incident response time was satisfactory'}],
+                      pending_actions: [{action: 'Verify MFA rollout across all accounts', status: 'PENDING'}]
+                    };
+                    apiClient.put(`/api/cases/${id}`, updatePayload).then(() => {
+                      updateCaseStatus('CLOSED');
+                      setActiveTab('Report Preview');
+                    }).catch(console.error);
+
+}}
+                  disabled={!caseConclusion.trim()}
+                  className="btn-primary px-6 py-2.5 text-[13px] font-medium flex items-center gap-2"
+                >
+                  <CheckCircle2 size={16} /> Finalize Case & Close
+                </button>
+              </div>
+            </div>
           </GlassPanel>
         )}
 
