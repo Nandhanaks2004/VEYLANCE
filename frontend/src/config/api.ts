@@ -15,8 +15,8 @@ const getBaseApiUrl = (): string => {
   if (import.meta.env.DEV) {
     return 'http://localhost:8002';
   }
-  // In production when VITE_API_BASE_URL is not set:
-  return typeof window !== 'undefined' ? window.location.origin : '';
+  // In production, fallback to the verified Railway production backend
+  return 'https://veylance-production.up.railway.app';
 };
 
 const getWsBaseUrl = (apiUrl: string): string => {
