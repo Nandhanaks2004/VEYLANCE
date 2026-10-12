@@ -4,9 +4,9 @@ from uuid import UUID
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 
-SQLALCHEMY_DATABASE_URL = "sqlite:///./soc_platform.db"
-# To support PostgreSQL later, we can check env variables
-# SQLALCHEMY_DATABASE_URL = "postgresql://user:password@postgresserver/db"
+from backend.core.config import settings
+
+SQLALCHEMY_DATABASE_URL = settings.SQLALCHEMY_DATABASE_URI
 
 def json_serial(obj):
     """JSON serializer for objects not serializable by default json code"""
@@ -19,10 +19,17 @@ def json_serial(obj):
 def custom_json_dumps(obj):
     return json.dumps(obj, default=json_serial)
 
+engine_kwargs = {
+    "json_serializer": custom_json_dumps
+}
+if SQLALCHEMY_DATABASE_URL.startswith("sqlite"):
+    engine_kwargs["connect_args"] = {"check_same_thread": False}
+else:
+    engine_kwargs["pool_pre_ping"] = True
+
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL, 
-    connect_args={"check_same_thread": False},  # only needed for SQLite
-    json_serializer=custom_json_dumps
+    **engine_kwargs
 )
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 

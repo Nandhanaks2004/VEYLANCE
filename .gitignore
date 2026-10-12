@@ -98,3 +98,5 @@ dist-ssr/
 /frontend/refactor.py
 /frontend/remove_unused.py
 /frontend/lint_output.txt
+
+.vercel
