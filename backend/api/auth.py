@@ -52,9 +52,12 @@ def register_user(user_in: UserRegister, db: Session = Depends(get_db)):
     # Hash password safely
     hashed_password = get_password_hash(user_in.password)
     
+    # Normalize email: empty strings must be None to prevent unique constraint conflict in PostgreSQL
+    clean_email = user_in.email.strip() if user_in.email and user_in.email.strip() else None
+
     db_user = ApplicationUser(
-        username=user_in.username,
-        email=user_in.email,
+        username=user_in.username.strip(),
+        email=clean_email,
         password_hash=hashed_password
     )
     db.add(db_user)
