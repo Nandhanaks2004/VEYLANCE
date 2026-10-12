@@ -80,6 +80,15 @@ app.include_router(search.router, prefix="/api/search", tags=["search"], depende
 from backend.api import mitre
 app.include_router(mitre.router, prefix="/api/mitre", tags=["mitre"], dependencies=protected_depends)
 
+@app.on_event("startup")
+def on_app_startup():
+    try:
+        port = int(os.getenv("PORT", 8080))
+        from backend.core.dual_port import start_auxiliary_port_forwarder
+        start_auxiliary_port_forwarder(port)
+    except Exception:
+        pass
+
 @app.get("/")
 def read_root():
     return {"status": "SOC Platform API is running"}
