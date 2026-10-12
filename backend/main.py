@@ -16,11 +16,27 @@ from backend.core.security import get_current_user
 from backend.models.rules import DetectionRule
 from backend.models.collectors import Collector
 from backend.models.auth import ApplicationUser
+from backend.models.cases import Case, CaseTimeline, CaseEvidence
+from backend.models.events import Event
+from backend.models.iocs import IOC
 
-# Create tables (For dev/SQLite. Use Alembic for production)
+# Create tables (For dev/SQLite and initial PostgreSQL deployment)
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title=settings.PROJECT_NAME)
+
+import traceback
+from fastapi import Request
+from fastapi.responses import JSONResponse
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    error_trace = traceback.format_exc()
+    print("GLOBAL EXCEPTION TRACEBACK:\n", error_trace, flush=True)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal Server Error", "error": str(exc), "trace": error_trace}
+    )
 
 # Configure allowed origins
 allowed_origins = [
