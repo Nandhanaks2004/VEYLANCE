@@ -77,7 +77,13 @@ export default function Register() {
       
     } catch (err: any) {
       console.error(err);
-      setError(err.response?.data?.detail || 'Registration failed. Please try again.');
+      let detailMsg = 'Registration failed. Please try again.';
+      if (typeof err.response?.data?.detail === 'string') {
+        detailMsg = err.response.data.detail;
+      } else if (Array.isArray(err.response?.data?.detail)) {
+        detailMsg = err.response.data.detail.map((d: any) => d.msg || JSON.stringify(d)).join(', ');
+      }
+      setError(detailMsg);
       setLoading(false);
     }
   };

@@ -15,7 +15,7 @@ class UserRegister(BaseModel):
     username: str
     password: str
     confirm_password: str
-    email: Optional[EmailStr] = None
+    email: Optional[str] = None
 
 class Token(BaseModel):
     access_token: str
@@ -38,25 +38,26 @@ def register_user(user_in: UserRegister, db: Session = Depends(get_db)):
     if len(user_in.password) < 8:
         raise HTTPException(status_code=400, detail="Password must be at least 8 characters long")
         
-    # User Enumeration protection: We should probably return a generic error or handle duplicate correctly.
-    # Actually, returning "username already exists" is standard, but to be strict, we'll return generic.
-    user = db.query(ApplicationUser).filter(ApplicationUser.username == user_in.username).first()
+    # Check duplicate username
+    clean_username = user_in.username.strip()
+    user = db.query(ApplicationUser).filter(ApplicationUser.username == clean_username).first()
     if user:
         raise HTTPException(status_code=400, detail="Registration failed (Username or email unavailable)")
         
-    if user_in.email:
-        user_email = db.query(ApplicationUser).filter(ApplicationUser.email == user_in.email).first()
+    # Normalize email: empty strings or whitespace must be None to prevent unique constraint conflict in PostgreSQL
+    clean_email = user_in.email.strip().lower() if user_in.email and user_in.email.strip() else None
+    if clean_email:
+        if "@" not in clean_email:
+            raise HTTPException(status_code=400, detail="Invalid email address format")
+        user_email = db.query(ApplicationUser).filter(ApplicationUser.email == clean_email).first()
         if user_email:
             raise HTTPException(status_code=400, detail="Registration failed (Username or email unavailable)")
             
     # Hash password safely
     hashed_password = get_password_hash(user_in.password)
     
-    # Normalize email: empty strings must be None to prevent unique constraint conflict in PostgreSQL
-    clean_email = user_in.email.strip() if user_in.email and user_in.email.strip() else None
-
     db_user = ApplicationUser(
-        username=user_in.username.strip(),
+        username=clean_username,
         email=clean_email,
         password_hash=hashed_password
     )
