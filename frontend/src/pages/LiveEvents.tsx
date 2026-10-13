@@ -296,7 +296,7 @@ export default function LiveEvents() {
         </div>
 
         <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-4">
+          <div className="flex flex-col lg:flex-row lg:items-center gap-3">
             <div className="relative flex-1">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" size={15} />
               <input 
@@ -308,7 +308,7 @@ export default function LiveEvents() {
               />
             </div>
             
-            <div className="flex gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button onClick={() => { setConditions([{ field: 'event_type', operator: 'equals', value: 'auth_fail' }]) }} className="px-3.5 py-2 rounded-lg bg-white/5 border border-white/10 text-[11px] text-slate-300 hover:text-white hover:bg-white/10 transition-colors whitespace-nowrap shadow-sm font-medium">
                 Failed Logins
               </button>
@@ -317,7 +317,7 @@ export default function LiveEvents() {
               </button>
             </div>
 
-            <div className="flex items-center gap-3 relative ml-2">
+            <div className="flex items-center gap-3 relative">
               <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-[10px] font-bold uppercase tracking-wider border ${
                 wsStatus === 'CONNECTED' ? 'bg-success/10 border-success/30 text-success' : 
                 wsStatus === 'CONNECTING' ? 'bg-warning/10 border-warning/30 text-warning' :

@@ -48,15 +48,15 @@ export default function DataSources() {
     <div className="space-y-8 pb-12 max-w-[1300px] animate-in fade-in duration-500">
       <PageHeader overline="TELEMETRY SOURCES" title="Telemetry Ingestion" description="Replay security data or generate controlled SOC scenarios for investigation." />
 
-      <div className="grid grid-cols-3 gap-6">
-        <div className="col-span-2 space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="col-span-1 lg:col-span-2 space-y-6">
 
           {/* ── Manual Ingestion ── */}
-          <GlassPanel className="p-6">
+          <GlassPanel className="p-4 sm:p-6">
             <h2 className="text-[14px] font-medium text-white mb-5 uppercase tracking-wider">Upload Security Logs</h2>
             <form onDragEnter={handleDrag} onSubmit={e=>e.preventDefault()}>
               <input ref={fileInputRef} type="file" className="hidden" onChange={handleChange} accept=".json,.csv,.txt,.log"/>
-              <div className={`relative border-2 border-dashed rounded-xl p-10 text-center transition-all ${dragActive ? 'border-primary bg-primary/5':'border-white/10 hover:border-white/20 hover:bg-white/[0.02]'} ${uploading ? 'opacity-50 pointer-events-none':'cursor-pointer'}`}
+              <div className={`relative border-2 border-dashed rounded-xl p-6 sm:p-10 text-center transition-all ${dragActive ? 'border-primary bg-primary/5':'border-white/10 hover:border-white/20 hover:bg-white/[0.02]'} ${uploading ? 'opacity-50 pointer-events-none':'cursor-pointer'}`}
                 onDragEnter={handleDrag} onDragLeave={handleDrag} onDragOver={handleDrag} onDrop={handleDrop}
                 onClick={()=>fileInputRef.current?.click()}>
                 <div className="flex flex-col items-center gap-3">
@@ -77,7 +77,7 @@ export default function DataSources() {
                     <div className="w-full">
                       <h3 className="text-[13px] font-medium text-white mb-1">Ingestion Complete</h3>
                       {stats.source_type && <p className="text-[11px] text-muted mb-3 font-mono">Parser: {stats.source_type}</p>}
-                      <div className="grid grid-cols-4 gap-3">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         {[['Total',stats.total_records||stats.total,'text-white'],['Normalized',stats.normalized,'text-primary'],['Alerts',stats.alerts_generated,'text-critical'],['Failed',stats.failed,'text-white/40']].map(([l,v,c])=>(
                           <div key={String(l)} className="bg-black/20 rounded-lg p-3 text-center border border-white/5">
                             <div className={`text-[18px] font-light ${c}`}>{String(v) || '—'}</div>
@@ -98,7 +98,7 @@ export default function DataSources() {
           </GlassPanel>
 
           {/* ── Scenario Injector ── */}
-          <GlassPanel className="p-6">
+          <GlassPanel className="p-4 sm:p-6">
             <h2 className="text-[14px] font-medium text-white mb-2 uppercase tracking-wider">Synthetic / Scenario Telemetry</h2>
             <p className="text-[12px] text-muted mb-5">Simulate attack flows for training and platform demonstration.</p>
             <div className="space-y-2">

@@ -141,7 +141,7 @@ export default function CaseInvestigation() {
       </button>
 
       {/* Header Section */}
-      <div className="flex items-start justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-4 mb-2">
             <h1 className="text-[28px] font-light tracking-tight text-white">{caseData.id}</h1>
@@ -202,7 +202,7 @@ export default function CaseInvestigation() {
       </div>
 
       {/* Triage Summary Ribbon (Key Metrics Capsule) */}
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <GlassPanel className="p-5 flex items-center gap-5 hover:border-primary/20 transition-colors">
           <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary">
             <Activity size={20} />
@@ -249,7 +249,7 @@ export default function CaseInvestigation() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2 border-b border-white/5 pb-0">
+      <div className="flex gap-2 border-b border-white/5 pb-0 overflow-x-auto custom-scrollbar whitespace-nowrap">
         {TABS.map(tab => (
           <button key={tab} onClick={() => setActiveTab(tab)}
             className={`px-5 py-3 text-[12px] font-medium transition-all border-b-2 -mb-px flex items-center gap-2 ${

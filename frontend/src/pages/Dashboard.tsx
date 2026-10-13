@@ -225,7 +225,7 @@ export default function Dashboard() {
       />
 
       {/* KPIs */}
-      <div className="grid grid-cols-4 gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
         <MetricCard loading={loadingMain} title="Active Alerts" value={totalAlerts} trend="-25% vs last week" trendUp={false} onClick={() => navigate('/alerts')} />
         <MetricCard loading={loadingMain} title="Critical Incidents" value={criticalAlerts.length} trend="+2 new today" trendUp={true} onClick={() => navigate('/alerts?severity=CRITICAL')} sparklineData={[{v:0},{v:0},{v:1},{v:1},{v:2}]} />
         <MetricCard loading={loadingMain} title="Open Cases" value={openCases.length} trend="-17% vs last week" trendUp={false} onClick={() => navigate('/cases')} />
@@ -233,10 +233,10 @@ export default function Dashboard() {
       </div>
 
       {/* Main Charts */}
-      <div className="grid grid-cols-4 gap-5 h-[360px]">
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 sm:gap-5 lg:h-[360px]">
         
         {/* Security Health Area Chart */}
-        <GlassPanel glow={true} className="col-span-3 p-7 flex flex-col group">
+        <GlassPanel glow={true} className="col-span-1 lg:col-span-3 p-5 sm:p-7 flex flex-col group min-h-[340px] lg:min-h-0">
           <div className="flex justify-between items-start mb-6 z-10">
             <div>
               <h3 className="text-[15px] font-medium text-white mb-1 tracking-wide">Security Health</h3>
@@ -293,7 +293,7 @@ export default function Dashboard() {
         </GlassPanel>
 
         {/* Donut Chart */}
-        <GlassPanel className="col-span-1 p-6 flex flex-col">
+        <GlassPanel className="col-span-1 p-5 sm:p-6 flex flex-col">
           <h3 className="text-[13px] font-medium text-white/90 mb-4 tracking-wide">Alert Severity</h3>
           {loadingMain ? (
             <div className="flex-1 flex items-center justify-center"><Loader2 className="animate-spin text-white/10" size={18} /></div>
@@ -360,10 +360,10 @@ export default function Dashboard() {
       </div>
 
       {/* Third Section */}
-      <div className="grid grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
         
         {/* Latest Critical Alerts */}
-        <GlassPanel className="col-span-2 p-7 flex flex-col">
+        <GlassPanel className="col-span-1 lg:col-span-2 p-5 sm:p-7 flex flex-col">
           <h3 className="text-[15px] font-medium text-white mb-5 tracking-wide">Latest Critical Alerts</h3>
           <div className="flex-1 flex flex-col gap-3">
             {loadingMain ? (
@@ -374,16 +374,16 @@ export default function Dashboard() {
               <div className="text-[12px] text-muted flex items-center justify-center h-full">No critical alerts requiring attention.</div>
             ) : criticalAlerts.map((a, i) => (
               <Link to={`/alerts/${a.id}`} key={i} className="flex items-center justify-between p-3.5 rounded-lg hover:bg-white/[0.03] transition-colors border border-transparent hover:border-white/5 cursor-pointer group">
-                <div className="flex items-center gap-5">
-                  <div className="w-1.5 h-1.5 rounded-full" style={{backgroundColor: a.severity === 'CRITICAL' ? COLORS.Critical : COLORS.High}} />
+                <div className="flex items-center gap-3 sm:gap-5">
+                  <div className="w-1.5 h-1.5 rounded-full shrink-0" style={{backgroundColor: a.severity === 'CRITICAL' ? COLORS.Critical : COLORS.High}} />
                   <div>
                     <div className="text-[13px] text-white/90 font-medium mb-0.5 group-hover:text-primary transition-colors">{a.id} - {a.rule_id}</div>
-                    <div className="text-[11px] text-muted">{a.evidence?.[0] || 'Multiple suspicious events detected'}</div>
+                    <div className="text-[11px] text-muted line-clamp-1">{a.evidence?.[0] || 'Multiple suspicious events detected'}</div>
                   </div>
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-4 shrink-0">
                   <span className="text-[11px] text-muted font-mono">{new Date(a.timestamp).toLocaleTimeString()}</span>
-                  <ArrowRight size={14} className="text-muted group-hover:text-primary transition-colors opacity-0 group-hover:opacity-100" />
+                  <ArrowRight size={14} className="text-muted group-hover:text-primary transition-colors opacity-0 group-hover:opacity-100 hidden sm:block" />
                 </div>
               </Link>
             ))}
@@ -391,9 +391,9 @@ export default function Dashboard() {
         </GlassPanel>
 
         {/* System Status */}
-        <GlassPanel className="col-span-1 p-7 flex flex-col">
+        <GlassPanel className="col-span-1 p-5 sm:p-7 flex flex-col">
           <h3 className="text-[15px] font-medium text-white mb-5 tracking-wide">System Status</h3>
-          <div className="flex-1 flex flex-col justify-between py-1">
+          <div className="flex-1 flex flex-col justify-between py-1 gap-3">
             {[
               { label: 'API Gateway', key: 'api' },
               { label: 'Database', key: 'database' },
@@ -416,47 +416,49 @@ export default function Dashboard() {
       </div>
 
       {/* Bottom Section - Cases */}
-      <GlassPanel className="p-7 flex flex-col">
+      <GlassPanel className="p-5 sm:p-7 flex flex-col">
         <div className="flex justify-between items-center mb-5">
           <h3 className="text-[15px] font-medium text-white tracking-wide">Recent Cases</h3>
           <Link to="/cases" className="text-[11px] text-primary hover:text-primary/80 transition-colors uppercase tracking-wider font-medium">View all</Link>
         </div>
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="text-[10px] text-muted uppercase tracking-wider border-b border-white/5">
-              <th className="pb-3 font-medium">Case</th>
-              <th className="pb-3 font-medium">Title</th>
-              <th className="pb-3 font-medium">Priority</th>
-              <th className="pb-3 font-medium">Status</th>
-              <th className="pb-3 font-medium text-right">Updated</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-white/[0.03] text-[12px]">
-            {loadingMain ? (
-              <tr><td colSpan={5} className="py-4"><div className="h-5 w-full bg-white/5 animate-pulse rounded"></div></td></tr>
-            ) : cases.length === 0 ? (
-              <tr><td colSpan={5} className="py-8 text-center text-muted text-[12px]">No open cases</td></tr>
-            ) : cases.map((c, i) => (
-              <tr 
-                key={i} 
-                onClick={() => navigate(`/cases/${c.id}`)}
-                className="hover:bg-white/[0.02] group transition-colors cursor-pointer"
-              >
-                <td className="py-3.5 text-primary font-mono text-[11px] group-hover:text-primary/80 transition-colors w-[140px]">
-                  {c.id}
-                </td>
-                <td className="py-3.5 text-white/90 font-medium group-hover:text-white transition-colors">{c.title}</td>
-                <td className="py-3.5">
-                  <Badge severity={c.priority} dot={false}>{c.priority}</Badge>
-                </td>
-                <td className="py-3.5">
-                  <Badge severity={c.status === 'NEW' ? 'NEW' : c.status === 'OPEN' ? 'HIGH' : 'LOW'} dot={false}>{c.status}</Badge>
-                </td>
-                <td className="py-3.5 text-muted font-mono text-[11px] text-right">{new Date(c.created_at).toLocaleTimeString()}</td>
+        <div className="overflow-x-auto custom-scrollbar -mx-2 sm:mx-0">
+          <table className="w-full text-left border-collapse min-w-[550px] sm:min-w-0">
+            <thead>
+              <tr className="text-[10px] text-muted uppercase tracking-wider border-b border-white/5">
+                <th className="pb-3 font-medium">Case</th>
+                <th className="pb-3 font-medium">Title</th>
+                <th className="pb-3 font-medium">Priority</th>
+                <th className="pb-3 font-medium">Status</th>
+                <th className="pb-3 font-medium text-right">Updated</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-white/[0.03] text-[12px]">
+              {loadingMain ? (
+                <tr><td colSpan={5} className="py-4"><div className="h-5 w-full bg-white/5 animate-pulse rounded"></div></td></tr>
+              ) : cases.length === 0 ? (
+                <tr><td colSpan={5} className="py-8 text-center text-muted text-[12px]">No open cases</td></tr>
+              ) : cases.map((c, i) => (
+                <tr 
+                  key={i} 
+                  onClick={() => navigate(`/cases/${c.id}`)}
+                  className="hover:bg-white/[0.02] group transition-colors cursor-pointer"
+                >
+                  <td className="py-3.5 text-primary font-mono text-[11px] group-hover:text-primary/80 transition-colors w-[140px]">
+                    {c.id}
+                  </td>
+                  <td className="py-3.5 text-white/90 font-medium group-hover:text-white transition-colors">{c.title}</td>
+                  <td className="py-3.5">
+                    <Badge severity={c.priority} dot={false}>{c.priority}</Badge>
+                  </td>
+                  <td className="py-3.5">
+                    <Badge severity={c.status === 'NEW' ? 'NEW' : c.status === 'OPEN' ? 'HIGH' : 'LOW'} dot={false}>{c.status}</Badge>
+                  </td>
+                  <td className="py-3.5 text-muted font-mono text-[11px] text-right">{new Date(c.created_at).toLocaleTimeString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </GlassPanel>
 
     </div>

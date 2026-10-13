@@ -55,20 +55,20 @@ export default function Cases() {
               <GlassPanel key={i} className="p-0 overflow-hidden hover:border-white/10 transition-colors group">
                 <Link 
                   to={`/cases/${c.id}`}
-                  className="px-8 py-6 flex items-center justify-between"
+                  className="p-5 sm:px-8 sm:py-6 flex flex-col md:flex-row md:items-center justify-between gap-4"
                 >
-                  <div className="flex items-center gap-6">
-                    <div className={`w-1.5 h-10 rounded-full transition-colors ${c.priority.toLowerCase() === 'critical' ? 'bg-critical' : c.priority.toLowerCase() === 'high' ? 'bg-high' : c.priority.toLowerCase() === 'medium' ? 'bg-medium' : 'bg-low'}`} />
+                  <div className="flex items-center gap-4 sm:gap-6">
+                    <div className={`w-1.5 h-10 rounded-full transition-colors shrink-0 ${c.priority.toLowerCase() === 'critical' ? 'bg-critical' : c.priority.toLowerCase() === 'high' ? 'bg-high' : c.priority.toLowerCase() === 'medium' ? 'bg-medium' : 'bg-low'}`} />
                     <div>
-                      <div className="flex items-center gap-3 mb-1.5">
+                      <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-1.5">
                         <Badge severity={c.priority}>{c.priority}</Badge>
-                        <h3 className="text-[16px] font-medium text-white/90 group-hover:text-primary transition-colors">{c.title}</h3>
+                        <h3 className="text-[15px] sm:text-[16px] font-medium text-white/90 group-hover:text-primary transition-colors">{c.title}</h3>
                       </div>
-                      <div className="text-[13px] text-muted font-mono">{c.id}</div>
+                      <div className="text-[12px] sm:text-[13px] text-muted font-mono">{c.id}</div>
                     </div>
                   </div>
                   
-                  <div className="flex items-center gap-14 text-[12px] text-muted">
+                  <div className="flex flex-wrap items-center gap-4 sm:gap-8 md:gap-14 text-[12px] text-muted border-t md:border-t-0 border-white/5 pt-3 md:pt-0">
                     <div>
                       <div className="text-[10px] uppercase tracking-widest opacity-50 mb-1">Status</div>
                       <div className={`text-white/80 font-medium ${c.status === 'OPEN' ? 'text-primary' : c.status === 'INVESTIGATING' ? 'text-medium' : c.status === 'CONTAINED' ? 'text-success' : 'text-muted'}`}>{c.status}</div>
@@ -81,8 +81,8 @@ export default function Cases() {
                       <div className="text-[10px] uppercase tracking-widest opacity-50 mb-1">Updated</div>
                       <div className="text-white/80">{new Date(c.updated_at || c.created_at).toLocaleDateString()}</div>
                     </div>
-                    <div className="pl-4 border-l border-white/5 h-10 flex items-center">
-                      <button className="px-4 py-2 bg-white/5 hover:bg-primary/20 text-white hover:text-primary rounded-lg text-[12px] font-medium transition-colors border border-transparent hover:border-primary/30 flex items-center gap-2">
+                    <div className="md:pl-4 md:border-l md:border-white/5 md:h-10 flex items-center ml-auto md:ml-0">
+                      <button className="px-3.5 py-1.5 sm:px-4 sm:py-2 bg-white/5 hover:bg-primary/20 text-white hover:text-primary rounded-lg text-[12px] font-medium transition-colors border border-transparent hover:border-primary/30 flex items-center gap-2">
                         Open Dossier <ArrowRight size={14} />
                       </button>
                     </div>

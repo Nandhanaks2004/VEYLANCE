@@ -61,7 +61,7 @@ export default function SystemHealth() {
       />
 
       {/* Primary Metrics Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
         <GlassPanel className="p-6 relative overflow-hidden group">
           <div className="absolute -right-6 -top-6 text-primary/5 group-hover:text-primary/10 transition-colors">
             <Activity size={100} />

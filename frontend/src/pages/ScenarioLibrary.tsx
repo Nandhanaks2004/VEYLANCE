@@ -234,14 +234,14 @@ export default function ScenarioLibrary() {
             </ul>
           </div>
 
-          <div className="border-t border-white/10 pt-8 flex items-center justify-between">
-            <div className="text-[11px] text-slate-500 font-mono tracking-wide">
+          <div className="border-t border-white/10 pt-6 sm:pt-8 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
+            <div className="text-[11px] text-slate-500 font-mono tracking-wide text-center sm:text-left">
               Scenario data is synthesized and deterministic. No real data is used.
             </div>
             <button
               onClick={() => handleStartScenario(selectedScenario.id)}
               disabled={loading || success}
-              className={`px-8 py-3 font-mono font-bold tracking-widest rounded-xl transition-all flex items-center shadow-[0_0_20px_rgba(37,99,235,0.4)] ${success ? 'bg-success text-white' : 'bg-primary text-white hover:bg-primary/90 hover:shadow-[0_0_30px_rgba(37,99,235,0.6)]'}`}
+              className={`px-8 py-3 font-mono font-bold tracking-widest rounded-xl transition-all flex items-center justify-center shadow-[0_0_20px_rgba(37,99,235,0.4)] ${success ? 'bg-success text-white' : 'bg-primary text-white hover:bg-primary/90 hover:shadow-[0_0_30px_rgba(37,99,235,0.6)]'}`}
             >
               {loading ? (
                 <>INJECTING TELEMETRY...</>

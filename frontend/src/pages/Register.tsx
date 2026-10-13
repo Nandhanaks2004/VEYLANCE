@@ -113,9 +113,9 @@ export default function Register() {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-        className="w-full max-w-[440px] z-10 relative"
+        className="w-full max-w-[440px] z-10 relative px-4 sm:px-0"
       >
-        <div className="glass-panel p-10 flex flex-col items-center">
+        <div className="glass-panel p-6 sm:p-10 flex flex-col items-center">
           
           <div className="mb-6">
             <VolumetricLogo />

@@ -95,7 +95,7 @@ export function GlobalSearch() {
   };
 
   return (
-    <div ref={wrapperRef} className="relative w-[400px] group">
+    <div ref={wrapperRef} className="relative w-full max-w-[400px] group">
       <div className={`relative flex items-center bg-[#0a0d14] rounded-xl border ${isOpen && query ? 'border-primary/50 shadow-[0_0_15px_rgba(37,99,235,0.2)]' : 'border-white/10 group-focus-within:border-white/30'} overflow-hidden transition-all z-50`}>
         {loading ? (
           <Loader2 size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-primary animate-spin" />
@@ -113,17 +113,17 @@ export function GlobalSearch() {
           onFocus={() => {
             if (query.trim().length >= 2) setIsOpen(true);
           }}
-          placeholder="Search events, alerts, cases, IOCs..." 
-          className="w-full bg-transparent py-2.5 pl-11 pr-12 text-[13px] text-white placeholder:text-muted/60 focus:outline-none transition-all"
+          placeholder="Search events, alerts, cases..." 
+          className="w-full bg-transparent py-2.5 pl-11 pr-4 sm:pr-12 text-[13px] text-white placeholder:text-muted/60 focus:outline-none transition-all"
         />
-        <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 opacity-60 pointer-events-none">
+        <div className="absolute right-3 top-1/2 -translate-y-1/2 hidden sm:flex items-center gap-1 opacity-60 pointer-events-none">
           <kbd className="bg-white/5 border border-white/10 rounded px-1.5 py-0.5 text-[10px] font-mono text-muted">Ctrl</kbd>
           <kbd className="bg-white/5 border border-white/10 rounded px-1.5 py-0.5 text-[10px] font-mono text-muted">K</kbd>
         </div>
       </div>
 
       {isOpen && query.trim().length >= 2 && (
-        <div className="absolute top-[calc(100%+8px)] left-0 w-[500px] max-h-[500px] bg-[#050505]/95 backdrop-blur-xl border border-white/10 rounded-xl shadow-[0_20px_50px_rgba(0,0,0,0.8)] overflow-y-auto custom-scrollbar z-50 animate-in slide-in-from-top-2 duration-200">
+        <div className="absolute top-[calc(100%+8px)] left-0 w-[min(500px,calc(100vw-2rem))] max-h-[500px] bg-[#050505]/95 backdrop-blur-xl border border-white/10 rounded-xl shadow-[0_20px_50px_rgba(0,0,0,0.8)] overflow-y-auto custom-scrollbar z-50 animate-in slide-in-from-top-2 duration-200">
           {results.length === 0 && !loading ? (
             <div className="p-8 text-center">
               <p className="text-[13px] text-muted font-medium">No matching investigation data found.</p>
