@@ -16,8 +16,8 @@ from backend.core.security import get_current_user
 from backend.models.rules import DetectionRule
 from backend.models.collectors import Collector
 from backend.models.auth import ApplicationUser
-from backend.models.cases import Case, CaseTimeline, CaseEvidence
-from backend.models.events import Event
+from backend.models.cases import Alert, AlertNote, Case
+from backend.models.events import RawEvent, NormalizedEvent
 from backend.models.iocs import IOC
 
 # Create tables (For dev/SQLite and initial PostgreSQL deployment)
@@ -95,15 +95,6 @@ app.include_router(search.router, prefix="/api/search", tags=["search"], depende
 
 from backend.api import mitre
 app.include_router(mitre.router, prefix="/api/mitre", tags=["mitre"], dependencies=protected_depends)
-
-@app.on_event("startup")
-def on_app_startup():
-    try:
-        port = int(os.getenv("PORT", 8080))
-        from backend.core.dual_port import start_auxiliary_port_forwarder
-        start_auxiliary_port_forwarder(port)
-    except Exception:
-        pass
 
 @app.get("/")
 def read_root():

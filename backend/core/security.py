@@ -11,6 +11,8 @@ from backend.core.database import get_db
 from backend.models.auth import ApplicationUser
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+import bcrypt
+
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
 def create_access_token(subject: Union[str, Any], expires_delta: timedelta = None) -> str:
@@ -29,10 +31,22 @@ def create_access_token(subject: Union[str, Any], expires_delta: timedelta = Non
     return encoded_jwt
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return pwd_context.verify(plain_password, hashed_password)
+    try:
+        pwd_bytes = plain_password.encode('utf-8')[:72]
+        return bcrypt.checkpw(pwd_bytes, hashed_password.encode('utf-8'))
+    except Exception:
+        try:
+            return pwd_context.verify(plain_password, hashed_password)
+        except Exception:
+            return False
 
 def get_password_hash(password: str) -> str:
-    return pwd_context.hash(password)
+    try:
+        pwd_bytes = password.encode('utf-8')[:72]
+        salt = bcrypt.gensalt(12)
+        return bcrypt.hashpw(pwd_bytes, salt).decode('utf-8')
+    except Exception:
+        return pwd_context.hash(password)
 
 def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> ApplicationUser:
     credentials_exception = HTTPException(
