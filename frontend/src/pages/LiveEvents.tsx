@@ -59,19 +59,29 @@ export default function LiveEvents() {
     fetchEvents();
     
     let ws: WebSocket;
+    let heartbeatInterval: ReturnType<typeof setInterval>;
+
     if (isLive) {
       setWsStatus('CONNECTING');
       ws = new WebSocket(`${WS_BASE_URL}/ws`);
       
       ws.onopen = () => {
         setWsStatus('CONNECTED');
+        clearInterval(heartbeatInterval);
+        heartbeatInterval = setInterval(() => {
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            try { ws.send('ping'); } catch (e) {}
+          }
+        }, 15000);
       };
       
       ws.onclose = () => {
+        clearInterval(heartbeatInterval);
         setWsStatus('DISCONNECTED');
       };
       
       ws.onerror = () => {
+        clearInterval(heartbeatInterval);
         setWsStatus('ERROR');
       };
 
@@ -94,6 +104,7 @@ export default function LiveEvents() {
     }
     
     return () => {
+      clearInterval(heartbeatInterval);
       if (ws) ws.close();
     };
     // Also refetch when conditions change!

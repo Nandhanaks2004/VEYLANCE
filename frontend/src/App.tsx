@@ -236,9 +236,10 @@ function Topbar({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }) {
     checkHealth();
     const healthInterval = setInterval(checkHealth, 30000); // Check every 30s
 
-    // 2. Manage WebSocket
+    // 2. Manage WebSocket with Heartbeat Keep-Alive
     let ws: WebSocket | null = null;
     let reconnectTimeout: ReturnType<typeof setTimeout>;
+    let heartbeatInterval: ReturnType<typeof setInterval>;
 
     const connectWs = () => {
       if (!isMounted) return;
@@ -248,23 +249,39 @@ function Topbar({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }) {
         ws = new WebSocket(`${WS_BASE_URL}/ws`);
         
         ws.onopen = () => {
-          if (isMounted) setWsStatus('connected');
+          if (isMounted) {
+            setWsStatus('connected');
+            // Send periodic heartbeat to keep the WebSocket connection active through cloud proxies
+            clearInterval(heartbeatInterval);
+            heartbeatInterval = setInterval(() => {
+              if (ws && ws.readyState === WebSocket.OPEN) {
+                try { ws.send('ping'); } catch (e) {}
+              }
+            }, 15000);
+          }
         };
         
         ws.onclose = () => {
+          clearInterval(heartbeatInterval);
           if (isMounted) {
             setWsStatus('disconnected');
-            reconnectTimeout = setTimeout(connectWs, 5000);
+            clearTimeout(reconnectTimeout);
+            reconnectTimeout = setTimeout(connectWs, 3000);
           }
         };
         
         ws.onerror = () => {
-          if (isMounted) setWsStatus('disconnected');
+          clearInterval(heartbeatInterval);
+          if (isMounted) {
+            setWsStatus('disconnected');
+          }
         };
       } catch (err) {
+        clearInterval(heartbeatInterval);
         if (isMounted) {
           setWsStatus('disconnected');
-          reconnectTimeout = setTimeout(connectWs, 5000);
+          clearTimeout(reconnectTimeout);
+          reconnectTimeout = setTimeout(connectWs, 3000);
         }
       }
     };
@@ -274,6 +291,7 @@ function Topbar({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }) {
     return () => {
       isMounted = false;
       clearInterval(healthInterval);
+      clearInterval(heartbeatInterval);
       clearTimeout(reconnectTimeout);
       if (ws) {
         ws.onclose = null; // Prevent triggering reconnect flow on unmount

@@ -5,6 +5,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node frontend/dev-launcher.js"
+    "dev": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build"
   }
 }
